@@ -87,6 +87,14 @@ canvas{position:absolute;inset:0;display:none;width:100%;height:100%;touch-actio
   .side{border-left:none;border-top:1px solid var(--rule)}
   .legend{display:none}
 }
+/* modal (same as FBK Checker) */
+.scrim{position:fixed;inset:0;background:rgba(4,8,16,.6);display:none;place-items:center;z-index:2000}
+.scrim.show{display:grid}
+.modal{background:var(--panel);border:1px solid var(--rule);border-top:3px solid var(--gold);border-radius:10px;box-shadow:0 20px 60px rgba(0,0,0,.5);padding:18px;width:min(520px,94vw);max-height:92vh;overflow:auto}
+.modal h4{font:700 11px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--gold);margin-bottom:12px}
+.modal .note{margin-top:10px;overflow-wrap:anywhere}
+.modal .note a{color:var(--gold)}
+.modal .row{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
 </style>
 </head>
 <body>
@@ -102,7 +110,7 @@ canvas{position:absolute;inset:0;display:none;width:100%;height:100%;touch-actio
     <button class="btn ghost" id="fitBtn" title="Zoom to the drafted linework">⊡ Fit</button>
     <button class="btn ghost" id="clearBtn" disabled title="Delete all drafted linework">✕ Clear</button>
     <button class="btn gold" id="dxfBtn" disabled title="Download the drafted linework as a DXF (layers CURB, BLDG)">↓ Export DXF</button>
-    <span id="spaceBadge" title="version" onclick="spinBadge()">🌙 MOON</span>
+    <span id="spaceBadge" title="version" onclick="spinBadge()">☄️ COMET</span>
   </div>
 
   <div class="main">
@@ -150,7 +158,7 @@ canvas{position:absolute;inset:0;display:none;width:100%;height:100%;touch-actio
           <div class="field"><label>Coordinates</label>
             <select id="crs"><option value="ramsey">Ramsey County (US ft)</option><option value="local">Local (ft, SW corner = 0,0)</option></select></div>
           <div class="field"><label>Aerial</label>
-            <select id="basemap"><option value="esri">Esri World Imagery</option><option value="ramsey">Ramsey County 2024</option></select></div>
+            <button class="btn" id="aerBtn" style="width:100%" title="Choose the aerial imagery source and set a Nearmap key. Used by the map and by curb auto-trace">🛰 Source</button></div>
           <button class="btn gold wide" id="draftBtn" disabled>✏ Draft CAD lines</button>
         </div>
         <div class="sec" id="drawInfo"></div>
@@ -163,6 +171,28 @@ canvas{position:absolute;inset:0;display:none;width:100%;height:100%;touch-actio
   </div>
 </div>
 
+<div class="scrim" id="aerScrim">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="aerTitle">
+    <h4 id="aerTitle">Aerial imagery</h4>
+    <div class="field"><label for="aerPref">Aerial source</label><select id="aerPref">
+      <option value="auto">Auto: Nearmap (if key) → County → Esri → NAIP</option>
+      <option value="nearmap">Nearmap only</option>
+      <option value="ramsey">Ramsey County 2024 → Esri → USGS NAIP</option>
+      <option value="esri">Esri World Imagery → USGS NAIP</option>
+    </select></div>
+    <div class="field"><label for="aerNmKey">Nearmap API key (or paste the whole URL)</label><input id="aerNmKey" placeholder="https://api.nearmap.com/wms/v1/latest/apikey/&lt;APIKEY&gt; or just the key" autocomplete="off" spellcheck="false"></div>
+    <div class="field"><label for="aerNmLayer">Nearmap layer</label><select id="aerNmLayer">
+      <option value="Nearmap">Nearmap: the latest imagery of every region you have</option>
+      <option value="Nearmap WMS">Nearmap WMS: the same, over a satellite basemap</option>
+      <option value="Country Latest">Country Latest: latest country imagery, no satellite</option>
+      <option value="Satellite">Satellite: the satellite basemap only</option>
+    </select></div>
+    <div class="note" id="aerNmHint"></div>
+    <div class="note">The key is kept in this browser only, never in the DXF. A source that is blocked falls through to the next one. Curb auto-trace uses the same order, but skips sources that don't let the browser read their pixels.</div>
+    <div class="row"><button class="btn ghost" id="aerClear">Clear key</button><button class="btn ghost" id="aerCancel">Cancel</button><button class="btn gold" id="aerSave">Save</button></div>
+  </div>
+</div>
+
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 "use strict";
@@ -171,7 +201,7 @@ const cv = $('cv'), ctx = cv.getContext('2d');
 
 // VERSION MARKER — bumped on every push so you can confirm the page isn't cached.
 // If the badge matches what Claude said it pushed, you have the latest build.
-const VERSION={emoji:'🌙',name:'MOON',build:3};
+const VERSION={emoji:'☄️',name:'COMET',build:4};
 function showVersion(){const b=$('spaceBadge');b.textContent=`${VERSION.emoji} ${VERSION.name}`;b.title=`Build ${VERSION.build} · ${VERSION.name} — if this matches what Claude pushed, you're on the latest (no cache)`;}
 function spinBadge(){const b=$('spaceBadge');b.style.transform='rotate(360deg)';setTimeout(()=>{b.style.transform='rotate(0deg)';},200);}
 
@@ -206,20 +236,55 @@ const LS={get(k,d){try{return localStorage.getItem('cadauto.'+k)??d;}catch(e){re
 
 /* ---------- aerial map (Leaflet) ---------- */
 let map=null,baseLayer=null,areaRect=null,overlay=null,selecting=false;
-const BASEMAPS={
-  esri:()=>L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    {maxZoom:21,maxNativeZoom:19,attribution:'Imagery © Esri, Maxar, Earthstar Geographics'}),
-  // County ImageServer isn't tiled in Web Mercator: ask it for 256px tiles reprojected to 3857.
-  ramsey:()=>{const T=L.TileLayer.extend({getTileUrl(c){const z=this._getZoomForUrl(),n=Math.pow(2,z),R=6378137,W=2*Math.PI*R/n;
-      const x0=-Math.PI*R+c.x*W,y1=Math.PI*R-c.y*W;
-      return 'https://maps.co.ramsey.mn.us/arcgis/rest/services/OrthoPhotos/Aerial2024/ImageServer/exportImage'+
-        `?bbox=${x0},${y1-W},${x0+W},${y1}&bboxSR=3857&imageSR=3857&size=256,256&adjustAspectRatio=false&format=jpgpng&f=image`;}});
-    return new T('',{maxZoom:21,maxNativeZoom:21,minZoom:11,attribution:'Imagery © Ramsey County'});}
-};
-function setBasemap(k){if(!map)return;if(baseLayer)map.removeLayer(baseLayer);
-  baseLayer=(BASEMAPS[k]||BASEMAPS.esri)();let errs=0;
-  baseLayer.on('tileerror',()=>{if(++errs===8&&k!=='esri'){banner('Ramsey County aerial isn\'t loading here — switched to Esri.');$('basemap').value='esri';setBasemap('esri');}});
-  baseLayer.addTo(map);LS.set('basemap',k);}
+const MERC_R=6378137;
+/* Aerial source chain, ported from FBK Checker (🛰 Aerial dialog). One ordered list drives both the
+   map background and curb auto-trace; a source that is blocked or refused falls through to the next.
+   Nearmap's API key lives in the URL path, so it is kept in localStorage only and never logged.
+   Nearmap is asked for as WMS 1.1.1 (not 1.3.0): its SRS axis order is unambiguously x,y. */
+const AER_SRC={nearmap:'Nearmap',ramsey:'Ramsey County 2024',esri:'Esri World Imagery',naip:'USGS NAIP'};
+const AER_ATTR={nearmap:'Imagery © Nearmap',ramsey:'Imagery © Ramsey County',esri:'Imagery © Esri, Maxar, Earthstar Geographics',naip:'Imagery: USGS NAIP'};
+const RAMSEY_EXT={xmin:538701,ymin:131851,xmax:608705,ymax:226856};   // county service extent (county ft)
+let nmKey=LS.get('nmKey',''),nmLayer=LS.get('nmLayer','Nearmap'),mapPref=LS.get('mapPref','auto');
+// accept the whole pasted URL (…/apikey/KEY or ?apikey=KEY) or a bare key
+function nmParseKey(s){s=(s||'').trim();const m=s.match(/apikey[\/=]([^\/?&#\s]+)/i);return(m?m[1]:s).trim();}
+function nmBase(){return'https://api.nearmap.com/wms/v1/latest/apikey/'+encodeURIComponent(nmKey);}
+function mapChain(){const nm=nmKey?['nearmap']:[];
+  if(mapPref==='nearmap'&&nmKey)return nm;
+  if(mapPref==='ramsey')return['ramsey','esri','naip'];
+  if(mapPref==='esri')return['esri','naip'];
+  return[...nm,'ramsey','esri','naip'];}
+// the county server has nothing outside its extent, so skip it there
+function aerCovers(src,la,lo){if(src!=='ramsey')return true;const[E,N]=llToSurvey(la,lo);
+  return E>=RAMSEY_EXT.xmin&&E<=RAMSEY_EXT.xmax&&N>=RAMSEY_EXT.ymin&&N<=RAMSEY_EXT.ymax;}
+// image URL for a Web Mercator box, any source
+function aerUrl(src,x0,y0,x1,y1,w,h){const bb=[x0,y0,x1,y1].join(',');
+  if(src==='nearmap')return nmBase()+`?service=WMS&version=1.1.1&request=GetMap&layers=${encodeURIComponent(nmLayer)}&styles=&srs=EPSG:3857&bbox=${bb}&width=${w}&height=${h}&format=image/jpeg`;
+  const q=`?bbox=${bb}&bboxSR=3857&imageSR=3857&size=${w},${h}&adjustAspectRatio=false&f=image`;
+  if(src==='ramsey')return'https://maps.co.ramsey.mn.us/arcgis/rest/services/OrthoPhotos/Aerial2024/ImageServer/exportImage'+q+'&format=jpgpng';
+  if(src==='naip')return'https://imagery.nationalmap.gov/arcgis/rest/services/USGSNAIPPlus/ImageServer/exportImage'+q+'&format=jpg';
+  return'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export'+q+'&format=png24';}
+function aerLayer(src){
+  const o={maxZoom:21,maxNativeZoom:src==='esri'?19:21,attribution:AER_ATTR[src]};
+  if(src==='esri')return L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',o);
+  // the others aren't tiled in Web Mercator: ask for each 256px tile by its bounding box
+  const T=L.TileLayer.extend({getTileUrl(c){const W=2*Math.PI*MERC_R/Math.pow(2,this._getZoomForUrl()),x0=-Math.PI*MERC_R+c.x*W,y1=Math.PI*MERC_R-c.y*W;
+    return aerUrl(src,x0,y1-W,x0+W,y1,256,256);}});
+  return new T('',o);}
+let mapSource=null;const aerFailed=new Set();   // sources that failed on the map since the last Save / reconnect
+function pickSource(){const c=map.getCenter();
+  return mapChain().find(s=>!aerFailed.has(s)&&aerCovers(s,c.lat,c.lng)&&(s!=='ramsey'||map.getZoom()>=11));}
+function syncBasemap(force){if(!map)return;const src=pickSource();if(!src||(src===mapSource&&!force))return;
+  if(baseLayer)map.removeLayer(baseLayer);
+  const lyr=baseLayer=aerLayer(src);mapSource=src;$('aerBtn').textContent='🛰 '+AER_SRC[src];
+  let ok=false,errs=0;
+  const check=()=>{if(ok||!errs||lyr!==baseLayer)return;                // nothing loaded at all → next source
+    ok=true;aerFailed.add(src);const nx=pickSource();                  // ok=true: report once
+    if(nx){log(`Aerial: ${AER_SRC[src]} didn't load, using ${AER_SRC[nx]}`);banner(`${AER_SRC[src]} isn't loading here, switched to ${AER_SRC[nx]}.`);setTimeout(syncBasemap,0);}
+    else{const m=`Aerial failed to load (${mapChain().map(s=>AER_SRC[s]).join(', ')}). Check the connection${nmKey?' or the Nearmap key and layer':''}.`;log(m,'err');banner(m,8000);}};
+  lyr.on('tileload',()=>{ok=true;});
+  lyr.on('tileerror',()=>{if(++errs>=8)check();});
+  lyr.on('load',check);
+  lyr.addTo(map);}
 
 function initMap(){
   if(!window.L){banner('Map library failed to load — check your connection.',0);return;}
@@ -227,8 +292,8 @@ function initMap(){
   map=L.map('map',{zoomControl:false,boxZoom:false}).setView([c.lat,c.lng],c.z);
   L.control.zoom({position:'bottomright'}).addTo(map);
   overlay=L.layerGroup().addTo(map);
-  setBasemap(LS.get('basemap','esri'));
-  map.on('moveend',()=>{const m=map.getCenter();LS.set('view',JSON.stringify({lat:m.lat,lng:m.lng,z:map.getZoom()}));hudMap();});
+  syncBasemap();
+  map.on('moveend',()=>{const m=map.getCenter();LS.set('view',JSON.stringify({lat:m.lat,lng:m.lng,z:map.getZoom()}));syncBasemap();hudMap();});
   map.on('mousemove',e=>{if(view!=='map')return;const[E,N]=llToSurvey(e.latlng.lat,e.latlng.lng);
     $('hud').textContent=`E ${E.toFixed(1)}  N ${N.toFixed(1)}  ·  ${e.latlng.lat.toFixed(6)}, ${e.latlng.lng.toFixed(6)}`;});
   // drag-a-box selection
@@ -307,30 +372,34 @@ async function fetchLayer(kind,a){
 }
 
 /* ---------- auto-trace curbs from the aerial image ----------
-   1. Download the Esri aerial for the area (Esri sends CORS headers, so the pixels are readable;
-      Ramsey County's server doesn't, so tracing always uses Esri whatever the basemap is).
+   1. Download the aerial for the area from the first source in mapChain() whose pixels the browser
+      may read. That needs CORS: Esri allows it, Ramsey County's server doesn't, so it is skipped.
    2. Pull OSM street centerlines and sample the pavement color along them (median + spread).
    3. Grow the paved area out from the centerlines: pixels close to that color AND within
       "max curb offset" of a centerline. Fill small holes (cars, lane paint), smooth.
    4. Trace the edge of the paved area (marching squares) → simplify → curb polylines.
    It's a draft: tree canopy and shadows over the gutter will bend or break the line. */
-const MERC_R=6378137;
 const llToMerc=(la,lo)=>[MERC_R*lo*Math.PI/180,MERC_R*Math.log(Math.tan(Math.PI/4+la*Math.PI/360))];
 const mercToLL=(x,y)=>[(2*Math.atan(Math.exp(y/MERC_R))-Math.PI/2)*180/Math.PI,x/MERC_R*180/Math.PI];
 const ROAD_RE='^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street)(_link)?$';
 let lastTrace=null;   // {url, bounds} pavement mask for the "show detected pavement" overlay
 
-function loadImg(url){return new Promise((res,rej)=>{const im=new Image();im.crossOrigin='anonymous';
-  im.onload=()=>res(im);im.onerror=()=>rej(new Error('Aerial image failed to download'));im.src=url;});}
+function loadImg(url,ms=30000){return new Promise((res,rej)=>{const im=new Image(),t=setTimeout(()=>{rej(new Error('timeout'));im.src='';},ms);im.crossOrigin='anonymous';
+  im.onload=()=>{clearTimeout(t);res(im);};im.onerror=()=>{clearTimeout(t);rej(new Error('failed'));};im.src=url;});}
 async function fetchAerialPixels(a){
   const[x0,y0]=llToMerc(a.s,a.w),[x1,y1]=llToMerc(a.n,a.e),k=Math.cos((a.s+a.n)/360*Math.PI);
   const res=Math.max(0.3,(x1-x0)*k/2048,(y1-y0)*k/2048);               // ground m/px, ~1 ft
   const W=Math.max(16,Math.round((x1-x0)*k/res)),H=Math.max(16,Math.round((y1-y0)*k/res));
-  const im=await loadImg('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/export'+
-    `?bbox=${x0},${y0},${x1},${y1}&bboxSR=3857&imageSR=3857&size=${W},${H}&adjustAspectRatio=false&format=png24&f=image`);
-  const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(im,0,0,W,H);
-  let data;try{data=g.getImageData(0,0,W,H).data;}catch(e){throw new Error('The browser blocked reading the aerial pixels (CORS)');}
-  return{W,H,data,res,
+  let data=null,src=null;const chain=mapChain().filter(s=>aerCovers(s,(a.s+a.n)/2,(a.w+a.e)/2));
+  for(const s of chain){
+    try{const im=await loadImg(aerUrl(s,x0,y0,x1,y1,W,H));
+      const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d',{willReadFrequently:true});g.drawImage(im,0,0,W,H);
+      const d=g.getImageData(0,0,W,H).data;let clear=0;for(let i=3;i<d.length;i+=4)if(d[i]<8)clear++;
+      if(clear>W*H/2)throw new Error('no photo here');                 // transparent = outside its coverage
+      data=d;src=s;break;
+    }catch(e){log(`Auto-trace: can't read ${AER_SRC[s]} pixels, skipped`);}}
+  if(!data)throw new Error(`Could not read any aerial photo (${chain.map(s=>AER_SRC[s]).join(', ')}): blocked, offline, or the server doesn't share its pixels`);
+  return{W,H,data,res,src,
     toLL:(px,py)=>mercToLL(x0+px/W*(x1-x0),y1-py/H*(y1-y0)),
     toPx:(la,lo)=>{const[x,y]=llToMerc(la,lo);return[(x-x0)/(x1-x0)*W,(y1-y)/(y1-y0)*H];}};
 }
@@ -435,7 +504,7 @@ async function traceCurbsFromAerial(a){
   const mc=document.createElement('canvas');mc.width=W;mc.height=H;const mg=mc.getContext('2d'),id=mg.createImageData(W,H);
   for(let i=0;i<N;i++)if(m[i]){id.data[i*4]=241;id.data[i*4+1]=180;id.data[i*4+2]=52;id.data[i*4+3]=110;}
   mg.putImageData(id,0,0);lastTrace={url:mc.toDataURL(),bounds:[[a.s,a.w],[a.n,a.e]]};
-  log(`Auto-trace: ${roads.length} streets · pavement ref rgb(${ref.map(v=>v|0).join(',')}) · tolerance ${T.toFixed(0)} · ${(cov/N*100).toFixed(0)}% paved · ${(res/0.3048).toFixed(2)} ft/px`);
+  log(`Auto-trace: ${AER_SRC[img.src]} · ${roads.length} streets · pavement ref rgb(${ref.map(v=>v|0).join(',')}) · tolerance ${T.toFixed(0)} · ${(cov/N*100).toFixed(0)}% paved · ${(res/0.3048).toFixed(2)} ft/px`);
   return out;
 }
 
@@ -573,8 +642,23 @@ $('traceTol').oninput=()=>{$('traceTolV').textContent=(+$('traceTol').value).toF
 $('traceMax').value=LS.get('traceMax','45');$('traceMax').onchange=()=>LS.set('traceMax',$('traceMax').value);
 $('showPave').onchange=renderOverlay;
 $('crs').value=LS.get('crs','ramsey');$('crs').onchange=()=>LS.set('crs',$('crs').value);
-$('basemap').value=LS.get('basemap','esri');$('basemap').onchange=()=>setBasemap($('basemap').value);
-document.addEventListener('keydown',e=>{if(e.key==='Escape')setSelecting(false);});
+/* 🛰 aerial source dialog */
+function closeAer(){$('aerScrim').classList.remove('show');$('aerBtn').focus();}
+$('aerBtn').onclick=()=>{$('aerPref').value=mapPref;$('aerNmKey').value=nmKey;$('aerNmLayer').value=nmLayer;
+  const n=$('aerNmHint');n.textContent=nmKey?'Key saved in this browser. ':'No key yet, so Nearmap is skipped.';
+  if(nmKey){const l=document.createElement('a');l.href=nmBase()+'?service=WMS&version=1.1.1&request=GetCapabilities';l.target='_blank';l.rel='noopener noreferrer';
+    l.textContent='Check the layer names this key may use';n.appendChild(l);}
+  $('aerScrim').classList.add('show');$('aerPref').focus();};
+$('aerCancel').onclick=closeAer;
+$('aerScrim').onclick=e=>{if(e.target===$('aerScrim'))closeAer();};
+$('aerClear').onclick=()=>{$('aerNmKey').value='';$('aerNmKey').focus();};
+$('aerSave').onclick=()=>{const key=nmParseKey($('aerNmKey').value);
+  if($('aerPref').value==='nearmap'&&!key){$('aerNmHint').textContent='Nearmap only needs an API key. Paste one, or pick another source.';$('aerNmKey').focus();return;}
+  nmKey=key;nmLayer=$('aerNmLayer').value;mapPref=$('aerPref').value;
+  LS.set('nmKey',nmKey);LS.set('nmLayer',nmLayer);LS.set('mapPref',mapPref);
+  aerFailed.clear();closeAer();syncBasemap(true);log(`Aerial source order: ${mapChain().map(s=>AER_SRC[s]).join(' → ')}`);};
+window.addEventListener('online',()=>{aerFailed.clear();syncBasemap(true);});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if($('aerScrim').classList.contains('show'))closeAer();else setSelecting(false);});
 window.addEventListener('resize',()=>{if(view==='cad')resize();});
 window.addEventListener('load',()=>{showVersion();initMap();updateDrawInfo();log('App started');});
 </script>

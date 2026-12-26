@@ -31,9 +31,11 @@ them as a DXF.
 
 How the curbs are found:
 
-1. It downloads the Esri aerial for the box (about 1 ft/px; coarser for very
-   large boxes). Tracing always uses Esri, because the Ramsey County server
-   doesn't allow the browser to read its pixels.
+1. It downloads the aerial for the box (about 1 ft/px; coarser for very
+   large boxes) from the first [aerial source](#aerial-sources) whose pixels the
+   browser may read. The Ramsey County server doesn't allow that, so without a
+   Nearmap key tracing normally uses Esri, even when the map shows the county
+   photo. The log names the source that was used.
 2. It pulls the street centerlines from OpenStreetMap and samples the
    **pavement color** along them.
 3. It grows the paved area outward from the centerlines: pixels close to that
@@ -58,13 +60,32 @@ street with no visible edge can pull it outward. Review the result against
 the aerial before you use it. Accuracy is about one pixel (~1 ft) where the
 gutter is visible.
 
+## Aerial sources
+
+The same source system as FBK Checker. In **3 · Output**, the 🛰 button under
+**Aerial** shows the source in use; click it to change the order:
+
+| Setting | Tried in this order |
+|---------|---------------------|
+| Auto (default) | Nearmap (when a key is set) → Ramsey County 2024 → Esri → USGS NAIP |
+| Nearmap only | Nearmap |
+| Ramsey County 2024 | Ramsey County → Esri → USGS NAIP |
+| Esri World Imagery | Esri → USGS NAIP |
+
+- A source that doesn't load falls through to the next one. The county is
+  skipped outside its coverage.
+- **Nearmap**: paste the API key, or the whole
+  `https://api.nearmap.com/wms/v1/latest/apikey/<APIKEY>` URL, and pick a layer.
+  The key is kept in this browser only, separately from FBK Checker, so paste it
+  here once too. If a layer is refused, reopen the dialog and use the link to
+  check which layer names the key allows.
+- Curb auto-trace follows the same order.
+
 ## Details
 
 - Curb lines are clipped to the box. Buildings that touch the box are kept
   whole.
 - ArcGIS layers are queried with JSONP (`callback=`), so the server does not
   need CORS. Results are paged when the server sets `exceededTransferLimit`.
-- The **Aerial** dropdown switches between Esri World Imagery and Ramsey County
-  2024 orthophotos. If the county server doesn't load, the app falls back to Esri.
 - The coordinate transform is FBK Checker's calibrated Ramsey County Lambert
   Conformal Conic. It's only meaningful for sites in or near Ramsey County.

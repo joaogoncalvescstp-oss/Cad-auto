@@ -42,6 +42,7 @@ In order; after the last one, wrap back to the top.
 | 1 | 🚀 ROCKET | repo setup: main branch, README, wiki, AI instructions, FBK-style UI shell |
 | 2 | 🪐 SATURN | aerial map: select area → draft curb + building CAD lines (OSM or ArcGIS layer) → CAD view + DXF export (Ramsey Co. ft) |
 | 3 | 🌙 MOON | auto-trace curb lines from the aerial image (pavement grown from OSM centerlines → edge trace); tolerance/offset settings; pavement overlay |
+| 4 | ☄️ COMET | aerial source chain from FBK Checker: 🛰 source dialog (Nearmap key/layer → Ramsey County → Esri → USGS NAIP) with automatic fallback; curb auto-trace uses the same chain |
 
 ## Project layout
 
