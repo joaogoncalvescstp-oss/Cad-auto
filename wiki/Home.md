@@ -5,7 +5,7 @@ automation, styled with the FBK Checker design system.
 
 ## Pages
 
-- 🛰️ [Draft From Aerial](Draft-From-Aerial.md): select an area, draft curb and building lines, export DXF
+- 🛰️ [Draft From Aerial](Draft-From-Aerial.md): select an area, draft linework on the City of Saint Paul CAD layers, export DXF
 - 🎨 [Design System](Design-System.md) — colors, typography, components
 - 🛰️ [Version Badge](Version-Badge.md) — the space emoji that changes every push
 - 🔭 [Workflow](Workflow.md) — branches, checks, pushing
@@ -15,7 +15,7 @@ automation, styled with the FBK Checker design system.
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
-│ CAD · AUTOMATION [n curb · n bldg]  🛰Aerial|📐CAD ⊡Fit ✕Clear ↓DXF 🚀 │  ← .bar
+│ CAD · AUTOMATION [n lines · n layers] 🛰Aerial|📐CAD ⊡Fit ✕Clear ↓DXF 🚀 │  ← .bar
 ├───────────────────────────────────────────────────────┬──────────────┤
 │ ▭  select box                              legend     │ DRAFT FROM   │
 │ ⛶  use visible map                                    │ 1 Area       │

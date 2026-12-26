@@ -5,7 +5,8 @@ UI as **FBK Checker**. No install, no build step: open `index.html` in a
 browser.
 
 **Draft from aerial:** drag a box on the aerial map and CAD Auto drafts the
-curb lines and building footprints inside it. It traces the curbs
+linework inside it (curbs, buildings, centerlines, rails, fences and more)
+on the City of Saint Paul CAD layers. It traces the curbs
 automatically from the aerial image, or takes them from OpenStreetMap or your
 ArcGIS layers, in Ramsey County feet, shows them in a CAD
 view, and exports a DXF. See [Draft From Aerial](wiki/Draft-From-Aerial.md).
@@ -31,7 +32,7 @@ know you're not looking at a cached page. History lives in
 | | |
 |---|---|
 | 📖 [Wiki home](wiki/Home.md) | Overview and links |
-| 🛰️ [Draft from aerial](wiki/Draft-From-Aerial.md) | Select area → curb + building lines → DXF |
+| 🛰️ [Draft from aerial](wiki/Draft-From-Aerial.md) | Select area → linework on City of Saint Paul layers → DXF |
 | 🎨 [Design system](wiki/Design-System.md) | Colors, type, components (from FBK Checker) |
 | 🛰️ [Version badge](wiki/Version-Badge.md) | How the space emoji rotation works |
 | 🔭 [Workflow](wiki/Workflow.md) | Branches, verifying, pushing |

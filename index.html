@@ -12,7 +12,6 @@
   --bg:#0a0f1c; --panel:#0f1626; --panel2:#131c30; --rule:#22304d;
   --ink:#e8edf6; --mut:#8a99b8; --grid:#16203a;
   --pass:#35c184; --warn:#f0b429; --fail:#ff5d52; --pt:#7fb3ff; --ctrl:#ffd24a;
-  --curb:#35c184; --bldg:#7fb3ff;
   --mono:ui-monospace,"Cascadia Code",Consolas,monospace;
 }
 *{box-sizing:border-box;margin:0}
@@ -55,6 +54,7 @@ canvas{position:absolute;inset:0;display:none;width:100%;height:100%;touch-actio
 .tool.on{background:var(--gold);color:#1b1300;border-color:var(--gold)}
 .tool[hidden]{display:none}
 .legend{position:absolute;right:12px;top:12px;z-index:500;background:rgba(7,11,22,.72);border:1px solid var(--rule);border-radius:8px;padding:9px 11px;font:600 11px var(--mono);color:var(--mut);display:grid;gap:5px}
+.legend{max-height:60%;overflow:auto}
 .legend i{display:inline-block;width:14px;height:3px;margin-right:7px;vertical-align:3px}
 .banner{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:600;background:#2a1f08;border:1px solid var(--gold-dim);border-radius:6px;padding:7px 12px;font:600 11px var(--mono);color:#f3d99a;display:none;max-width:70%;text-align:center}
 .banner.show{display:block}
@@ -73,6 +73,9 @@ canvas{position:absolute;inset:0;display:none;width:100%;height:100%;touch-actio
 .lyr .hd i{display:inline-block;width:14px;height:3px;margin-left:auto}
 .lyr input[type=checkbox]{accent-color:var(--gold)}
 .lyr .field{margin:8px 0 0}
+.lyr summary{list-style:none;position:relative;cursor:pointer} .lyr summary::-webkit-details-marker{display:none}
+.lyr summary::after{content:'▸';color:var(--mut);font-size:10px;position:absolute;right:2px;bottom:0} .lyr[open] summary::after{content:'▾'}
+.lyr .lay{display:block;font:10px var(--mono);color:var(--mut);margin:3px 16px 0 21px;overflow-wrap:anywhere}
 .note{font-size:11px;color:var(--mut);line-height:1.5;margin-top:6px}
 .kv{display:flex;justify-content:space-between;font:12px var(--mono);padding:4px 0;border-bottom:1px dotted var(--rule)}
 .kv .k{color:var(--mut)} .kv .v{color:var(--ink)}
@@ -109,8 +112,8 @@ canvas{position:absolute;inset:0;display:none;width:100%;height:100%;touch-actio
     </div>
     <button class="btn ghost" id="fitBtn" title="Zoom to the drafted linework">⊡ Fit</button>
     <button class="btn ghost" id="clearBtn" disabled title="Delete all drafted linework">✕ Clear</button>
-    <button class="btn gold" id="dxfBtn" disabled title="Download the drafted linework as a DXF (layers CURB, BLDG)">↓ Export DXF</button>
-    <span id="spaceBadge" title="version" onclick="spinBadge()">☄️ COMET</span>
+    <button class="btn gold" id="dxfBtn" disabled title="Download the drafted linework as a DXF on the City of Saint Paul CAD layers">↓ Export DXF</button>
+    <span id="spaceBadge" title="version" onclick="spinBadge()">🛰️ SATELLITE</span>
   </div>
 
   <div class="main">
@@ -121,7 +124,7 @@ canvas{position:absolute;inset:0;display:none;width:100%;height:100%;touch-actio
         <button class="tool" id="selTool" title="Select area: drag a box on the aerial">▭</button>
         <button class="tool" id="viewSelTool" title="Use the whole visible map as the area">⛶</button>
       </div>
-      <div class="legend"><span><i style="background:var(--curb)"></i>CURB</span><span><i style="background:var(--bldg)"></i>BLDG</span><span><i style="background:var(--gold)"></i>AREA</span></div>
+      <div class="legend" id="legend"></div>
       <div class="banner" id="banner"></div>
       <div class="hud" id="hud">ready</div>
     </div>
@@ -134,24 +137,15 @@ canvas{position:absolute;inset:0;display:none;width:100%;height:100%;touch-actio
         </div>
         <div class="sec">
           <h4>2 · Layers</h4>
-          <div class="lyr">
-            <label class="hd"><input type="checkbox" id="curbOn" checked> Curb lines <i style="background:var(--curb)"></i></label>
-            <div class="field"><label>Source</label>
-              <select id="curbSrc"><option value="aerial">Auto-trace from aerial image</option><option value="osm">OpenStreetMap (barrier=kerb)</option><option value="arcgis">ArcGIS layer URL</option></select></div>
-            <div class="field" id="curbUrlF" hidden><label>Curb layer URL</label><input id="curbUrl" placeholder="https://…/MapServer/0"></div>
-            <div id="traceF">
-              <div class="field"><label>Pavement tolerance <span id="traceTolV">1.0</span></label><input type="range" id="traceTol" min="0.5" max="2" step="0.1" value="1"></div>
-              <div class="field"><label>Max curb offset from centerline (ft)</label><input type="number" id="traceMax" min="10" max="120" step="5" value="45"></div>
-              <label class="hd" style="font-size:11px;margin-top:6px"><input type="checkbox" id="showPave"> Show detected pavement</label>
-            </div>
+          <div id="lyrList"></div>
+          <div id="traceF">
+            <div class="field"><label for="traceTol">Pavement tolerance <span id="traceTolV">1.0</span></label><input type="range" id="traceTol" min="0.5" max="2" step="0.1" value="1"></div>
+            <div class="field"><label for="traceMax">Max curb offset from centerline (ft)</label><input type="number" id="traceMax" min="10" max="120" step="5" value="45"></div>
+            <label class="hd" style="font-size:11px;margin-top:8px" title="Follow each street's usual width where a driveway, shadow or tree bends the traced edge"><input type="checkbox" id="traceFix" checked> Hold line past driveways, shadows</label>
+            <label class="hd" style="font-size:11px;margin-top:6px"><input type="checkbox" id="showPave"> Show detected pavement</label>
           </div>
-          <div class="lyr">
-            <label class="hd"><input type="checkbox" id="bldgOn" checked> Buildings <i style="background:var(--bldg)"></i></label>
-            <div class="field"><label>Source</label>
-              <select id="bldgSrc"><option value="osm">OpenStreetMap (building=*)</option><option value="arcgis">ArcGIS layer URL</option></select></div>
-            <div class="field" id="bldgUrlF" hidden><label>Building layer URL</label><input id="bldgUrl" placeholder="https://…/FeatureServer/0"></div>
-          </div>
-          <div class="note">ArcGIS: paste a MapServer/FeatureServer <b>layer</b> URL (ends in <code>/0</code>, <code>/3</code>…). CORS isn't required.</div>
+          <button class="btn wide" id="addLyr" title="Draft any other city line code from a GIS layer">＋ Add GIS layer</button>
+          <div class="note">Layer names, colors and linetypes are the City of Saint Paul December 2026 kit. Click a row to change its source or city code.</div>
         </div>
         <div class="sec">
           <h4>3 · Output</h4>
@@ -201,7 +195,7 @@ const cv = $('cv'), ctx = cv.getContext('2d');
 
 // VERSION MARKER — bumped on every push so you can confirm the page isn't cached.
 // If the badge matches what Claude said it pushed, you have the latest build.
-const VERSION={emoji:'☄️',name:'COMET',build:4};
+const VERSION={emoji:'🛰️',name:'SATELLITE',build:5};
 function showVersion(){const b=$('spaceBadge');b.textContent=`${VERSION.emoji} ${VERSION.name}`;b.title=`Build ${VERSION.build} · ${VERSION.name} — if this matches what Claude pushed, you're on the latest (no cache)`;}
 function spinBadge(){const b=$('spaceBadge');b.style.transform='rotate(360deg)';setTimeout(()=>{b.style.transform='rotate(0deg)';},200);}
 
@@ -228,11 +222,94 @@ function llToSurvey(la,lo){const phi=la*RC.D,lam=lo*RC.D;
   const x=rho*Math.sin(th),y=RC.rho0-rho*Math.cos(th);
   return [RC.FE+x/RC.FT,RC.FN+y/RC.FT];}
 
+/* ---------- City of Saint Paul CAD layers (December 2026 kit) ----------
+   Line codes from StPaul_Civil3D_CodeList_2026.xlsx (FigurePrefixes + Layers sheets), same list as
+   FBK Checker's SP_CODES. SP_LINES[CODE]=[description, CAD layer, ACI color, linetype]. Don't edit by hand. */
+const SP_LINES={
+BCAN:["Canopy","V-BLDG-OVHD",8,"HIDDEN"],BDEC:["Deck","V-BLDG-DECK",9,"Continuous"],
+BGCR:["Garage Corner","V-BLDG-OTLN",9,"Continuous"],BHR:["Hand Rail","V-BLDG-HRAL",9,"Continuous"],
+BLD:["Building Corner","V-BLDG-OTLN",9,"Continuous"],MISCL:["Miscellaneous Line - Note","V-MISC",7,"Continuous"],
+OABT:["Bridge Abutment","V-BRDG-ABUT",4,"Continuous"],OAPR:["Apron","V-BRDG-APRN",4,"Continuous"],
+OAPS:["Approach Slab","V-BRDG-APSL",4,"Continuous"],OARC:["Arch","V-BRDG-ARCH",4,"Continuous"],
+OBDK:["Bridge Top Deck","V-BRDG-DECK",4,"Continuous"],OBDR:["Bridge Deck Roof","V-BRDG-DECK-ROOF",4,"DASHED"],
+OBEM:["Beam","V-BRDG-BEAM",4,"Continuous"],OBRG:["Bridge Bearing","V-BRDG-BRNG",4,"Continuous"],
+OCAP:["Cap","V-BRDG-CAP",4,"Continuous"],OCBL:["Cable","V-BRDG-CABL",4,"Continuous"],
+OCOL:["Column","V-BRDG-COLM",4,"Continuous"],OEXP:["Expansion Joint","V-BRDG-EXPJ",4,"Continuous"],
+OFTG:["Exposed Bridge Footing","V-BRDG-FTNG",4,"Continuous"],OGRD:["Girder","V-BRDG-GRDR",4,"Continuous"],
+OMDL:["Misc. Detail Features - Line","V-BRDG-MISC",5,"Continuous"],OPIL:["Piling","V-BRDG-PILE",7,"Continuous"],
+OPIR:["Pier","V-BRDG-PIER",4,"Continuous"],OPRP:["Parapet","V-BRDG-PRPT",4,"Continuous"],
+ORBR:["Bridge Rebar","V-BRDG-RBAR",5,"Continuous"],ORIP:["Rip-Rap","V-BRDG-RRAP",4,"Continuous"],
+OSET:["Seat","V-BRDG-SEAT",5,"Continuous"],OWW:["Wing Wall","V-BRDG-WALL-WING",5,"Continuous"],
+RAMP:["Ramp Area Of Sidewalk","V-SWLK-RAMP",7,"Continuous"],RBCB:["Back Of Curb","V-ROAD-CURB-BOC",7,"Continuous"],
+RBCL:["Bituminous Center Line","V-ROAD-CNTR",1,"CENTER"],RBIT:["Edge Of Bituminous Asphalt","V-ROAD-ASPH-EDGE",9,"Continuous"],
+RBRK:["Edge Of Brick","V-ROAD-PAVR-EDGE",9,"Continuous"],RBTC:["Bituminous Asphalt Top Of Curb","V-ROAD-TOC-ASPH",7,"Continuous"],
+RCCL:["Road Concrete Center Line","V-ROAD-CNTR",1,"CENTER"],RCED:["Edge Of Conc","V-ROAD-EGSH",9,"CENTER"],
+RCFL:["Curb Flow Line","V-ROAD-CURB-FL",9,"HIDDEN"],RDRA:["Edge Of Driveway Bituminous Asphalt","V-DRIV-ASPH",7,"Continuous"],
+RDRB:["Edge Of Driveway Brick","V-DRIV",7,"Continuous"],RDRC:["Edge Of Driveway Concrete","V-DRIV-CONC",7,"Continuous"],
+RDRG:["Edge Of Driveway Gravel","V-DRIV",7,"Continuous"],RGCL:["Road Gravel Center Line","V-ROAD-CNTR",1,"CENTER"],
+RGED:["Edge Of Gravel","V-ROAD",9,"Continuous"],RGR:["Guard Rail","V-ROAD-GRAL",7,"Continuous"],
+RGTC:["Granite Top Of Curb","V-ROAD-TOC-GRAN",7,"Continuous"],RJNT:["Joint","V-ROAD-JNT",9,"Continuous"],
+RLTC:["Left Top Of Curb","V-ROAD-TOC",7,"Continuous"],RMONO:["Outwalk-Note","V-ROAD-EGSW",7,"Continuous"],
+RPCL:["Road Paver Center Line","V-ROAD-CNTR",1,"CENTER"],RR:["Railroad Rail","V-RAIL-TRAK",9,"HIDDEN"],
+RRTC:["Right Top Of Curb","V-ROAD-TOC",7,"Continuous"],RSTP:["Steps","V-SWLK-STEP",2,"Continuous"],
+RTILE:["Edge Of Tile Sidewalk","V-SWLK-TILE",7,"Continuous"],RTOC:["Top Of Curb - Note","V-ROAD-TOC",7,"Continuous"],
+RTW:["Edge Of Travel Way","V-ROAD-EGSH",9,"CENTER"],RWBK:["Edge Of Brick Sidewalk","V-SWLK-PAVR",52,"Continuous"],
+RWCL:["Sidewalk Centerline - Note Width","V-ROAD-EGSW",7,"Continuous"],RWLK:["Sidewalk Edge - Note","V-SWLK",2,"Continuous"],
+SANL:["Sanitary Sewer Line","V-UTIL-SSWR-LINE",55,"Sanitary - Text"],STL:["Storm Sewer Line","V-UTIL-STRM-LINE",151,"Storm - Text"],
+TBSH:["Brush Line","V-VEGE-BUSH",72,"VEG LINE"],TBW:["Bottom Of Wall","V-WALL-BOTM",42,"Continuous"],
+TFNC:["Fence Corner","V-SITE-FENC-LINE",32,"Site - Fenceline"],TGB:["Grade Break","V-BRKL",9,"HIDDEN"],
+TGDN:["Edge Of Garden","V-VEGE-GRDN",72,"VEG LINE"],THDG:["Hedge Line","V-VEGE-HDGE",72,"STP HEDGE-L"],
+TMS:["Mid Of Slope","V-BRKL-MID",7,"DASHED"],TOE:["Toe Of Slope","V-BRKL-TOE",7,"DASHED2"],
+TOP:["Top Of Slope","V-BRKL-TOP",7,"DASHED3"],TPLTR:["Planter","V-VEGE-PLTR",72,"VEG LINE"],
+TRL:["Tree Line","V-VEGE-TREE",72,"STP TREE-L"],TTW:["Top Of Wall","V-WALL-TOP",42,"Continuous"],
+TWE:["Water Edge","V-WATR-EDGE",7,"Continuous"],UCATV:["Underground Cable Tv","V-UTIL-CATV-UGND",20,"Utility - CableTV"],
+UEL:["Underground Electric Line","V-UTIL-ELEC-UGND",10,"Utility - Power Underground"],UFO:["Fiber Optic Line","V-UTIL-FIBR-LINE",20,"Utility - Fiber Optic"],
+UGAS:["Gas Line","V-UTIL-NGAS-UGND",51,"Utility - Gas"],UOHE:["Overhead Electric Line","V-UTIL-ELEC-OVHD",10,"Utility - Power Overhead"],
+UOHT:["Overhead Telecom Line","V-UTIL-TELE-OVHD",20,"Utility - Telephone - Overhead"],UTEL:["Underground Telephone Line","V-UTIL-TELE-UGND",20,"Utility - Telephone - Underground"],
+WIRL:["Irrigation Line","V-UTIL-IRRG-LINE",214,"Continuous"],WML:["Water Main Line","V-UTIL-WATR-LINE",160,"Watermain - Text"]
+};
+const SIMPLE_LT={HIDDEN:[6,3],DASHED:[10,5],CENTER:[16,4,4,4],DASHED2:[5,3],DASHED3:[3,2]};   // canvas dashes
+const ltName=lt=>SIMPLE_LT[lt]?lt:'CONTINUOUS';   // the city's text/shape linetypes need the template's .lin/.shx files
+function aciHex(n){const b=['','#ff0000','#ffff00','#00ff00','#00ffff','#4d6bff','#ff00ff','#ffffff','#808080','#c0c0c0'];if(n<10)return b[n]||'#ffffff';
+  if(n>=250)return'#'+[51,80,105,130,190,255][n-250].toString(16).padStart(2,'0').repeat(3);
+  const hue=(Math.floor(n/10)-1)*15,v=[255,189,129,104,79][Math.floor(n%10/2)],lo=n%2?v/2:0;
+  const f=k=>{const x=(k+hue/60)%6;return Math.round(lo+(v-lo)*(1-Math.max(0,Math.min(1,Math.min(x,4-x)))));};
+  return'#'+[5,3,1].map(k=>f(k).toString(16).padStart(2,'0')).join('');}
+/* What can be drafted. code = default city line code (sets layer, color, linetype); col = high-contrast
+   color on the photo; osm = tag test; whole = keep the full outline when it touches the area. */
+const isRoof=t=>/^(roof|carport|canopy)$/.test(t.building);
+const FEATURES=[
+  {k:'curb',name:'Curb',code:'RBCB',col:'#35c184',on:1,src:'aerial',osm:t=>t.barrier==='kerb',q:['way["barrier"="kerb"]']},
+  {k:'drive',name:'Driveway edges',code:'RDRA',col:'#ff9d5c',on:0,src:'aerial'},
+  {k:'cl',name:'Road centerline',code:'RBCL',col:'#ff5d52',on:1,osm:t=>ROAD_TEST.test(t.highway||'')},   // roads are always queried when needed
+  {k:'walk',name:'Sidewalk centerline',code:'RWCL',col:'#ffe95c',on:1,osm:t=>t.footway==='sidewalk',q:['way["footway"="sidewalk"]']},
+  {k:'bldg',name:'Buildings',code:'BLD',col:'#7fb3ff',on:1,whole:1,osm:t=>t.building&&t.building!=='no'&&!isRoof(t),q:['way["building"]','relation["building"]']},
+  {k:'roof',name:'Canopies',code:'BCAN',col:'#b9a3ff',on:1,whole:1,osm:t=>isRoof(t),q:['way["building"~"^(roof|carport|canopy)$"]','relation["building"~"^(roof|carport|canopy)$"]']},
+  {k:'rail',name:'Railroad rails',code:'RR',col:'#ff7ac6',on:1,osm:t=>/^(rail|light_rail|tram)$/.test(t.railway),q:['way["railway"~"^(rail|light_rail|tram)$"]']},
+  {k:'fence',name:'Fences',code:'TFNC',col:'#d9a066',on:1,osm:t=>t.barrier==='fence',q:['way["barrier"="fence"]']},
+  {k:'wall',name:'Walls',code:'TTW',col:'#e0c06a',on:1,osm:t=>/^(wall|retaining_wall)$/.test(t.barrier),q:['way["barrier"~"^(wall|retaining_wall)$"]']},
+  {k:'gral',name:'Guard rail',code:'RGR',col:'#ffffff',on:1,osm:t=>t.barrier==='guard_rail',q:['way["barrier"="guard_rail"]']},
+  {k:'hedge',name:'Hedges',code:'THDG',col:'#8fdc4a',on:1,osm:t=>t.barrier==='hedge',q:['way["barrier"="hedge"]']},
+  {k:'tree',name:'Tree rows',code:'TRL',col:'#4fae3c',on:1,osm:t=>t.natural==='tree_row',q:['way["natural"="tree_row"]']},
+  {k:'water',name:'Water edge',code:'TWE',col:'#4dd8ff',on:1,osm:t=>t.natural==='water',q:['way["natural"="water"]','relation["natural"="water"]']},
+  {k:'ohe',name:'Overhead electric',code:'UOHE',col:'#ff4f9a',on:1,osm:t=>/^(line|minor_line)$/.test(t.power),q:['way["power"~"^(line|minor_line)$"]']},
+];
+let rows=[];   // live rows: {k,name,col,code,src,url,on,custom?}
+const spOf=r=>SP_LINES[r.code];
+const srcOpts=r=>{const f=FEATURES.find(f=>f.k===r.k);return[...(r.k==='curb'||r.k==='drive'?[['aerial','Auto-trace from aerial image']]:[]),...(f?.osm?[['osm','OpenStreetMap']]:[]),['arcgis','ArcGIS layer URL']];};
+
 /* ---------- state ---------- */
 let area=null;            // {s,w,n,e} in lat/lon
-let drawing=null;         // {crs, origin:[E0,N0], layers:{CURB:[{pts:[[E,N]],closed}], BLDG:[…]}}
+let drawing=null;         // {crs, origin:[E0,N0], area, feats:[{k,code,layer,pts:[[E,N]],ll:[[lat,lon]],closed}]}
 let view='map';
 const LS={get(k,d){try{return localStorage.getItem('cadauto.'+k)??d;}catch(e){return d;}},set(k,v){try{localStorage.setItem('cadauto.'+k,v);}catch(e){}}};
+
+const saveRows=()=>LS.set('rows',JSON.stringify(rows.map(({k,name,col,code,src,url,on,custom})=>({k,name,col,code,src,url,on,custom}))));
+function loadRows(){let s=null;try{s=JSON.parse(LS.get('rows','null'));}catch(e){}
+  const old=Array.isArray(s)?s.filter(r=>r&&r.k):null,valid=r=>{if(!SP_LINES[r.code])r.code='MISCL';if(!srcOpts(r).some(o=>o[0]===r.src))r.src=srcOpts(r)[0][0];r.url=r.url||'';return r;};
+  rows=FEATURES.map(f=>{const o=old?.find(r=>r.k===f.k);
+    return valid({k:f.k,name:f.name,col:f.col,code:o?.code||f.code,src:o?.src||(old?null:LS.get(f.k+'Src',null))||f.src||'osm',url:o?.url??LS.get(f.k+'Url',''),on:o?!!o.on:!!f.on});});
+  for(const r of old||[])if(r.custom)rows.push(valid({...r,src:'arcgis'}));}
 
 /* ---------- aerial map (Leaflet) ---------- */
 let map=null,baseLayer=null,areaRect=null,overlay=null,selecting=false;
@@ -307,7 +384,7 @@ function initMap(){
 }
 function hudMap(){if(view==='map'&&map)$('hud').textContent=`zoom ${map.getZoom()}`+(area?'  ·  area selected':'');}
 function setSelecting(on){selecting=on;$('selTool').classList.toggle('on',on);$('map').classList.toggle('selecting',on);
-  if(!map)return;on?map.dragging.disable():map.dragging.enable();if(on)banner('Drag a box around the curbs and buildings to draft.',3000);}
+  if(!map)return;on?map.dragging.disable():map.dragging.enable();if(on)banner('Drag a box around the area to draft.',3000);}
 function setArea(b){
   area={s:b.getSouth(),w:b.getWest(),n:b.getNorth(),e:b.getEast()};
   if(areaRect)map.removeLayer(areaRect);
@@ -323,20 +400,28 @@ function setArea(b){
 }
 
 /* ---------- data sources ---------- */
-// OpenStreetMap via Overpass (CORS-enabled). Returns [{pts:[[lat,lon]],closed}]
-async function fetchOSM(kind,a){
-  const bb=`${a.s},${a.w},${a.n},${a.e}`;
-  const q=kind==='road'?`[out:json][timeout:25];(way["highway"~"${ROAD_RE}"](${bb}););out geom;`
-    :kind==='curb'?`[out:json][timeout:25];(way["barrier"="kerb"](${bb}););out geom;`
-    :`[out:json][timeout:25];(way["building"](${bb});relation["building"](${bb}););out geom;`;
+// OpenStreetMap via Overpass (CORS-enabled): one query for every feature needed. Returns [{tags,pts:[[lat,lon]],closed}]
+async function fetchOSM(parts,a){
+  const bb=`(${a.s},${a.w},${a.n},${a.e})`,q=`[out:json][timeout:50];(${[...new Set(parts)].map(p=>p+bb+';').join('')});out geom;`;
   const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'}});
   if(!r.ok)throw new Error(`OpenStreetMap HTTP ${r.status}`);
   const j=await r.json(),out=[];
-  for(const el of j.elements||[]){
-    if(el.type==='way'&&el.geometry)out.push(ring(el.geometry.map(g=>[g.lat,g.lon])));
-    else if(el.type==='relation')for(const m of el.members||[])if(m.type==='way'&&m.role!=='inner'&&m.geometry)out.push(ring(m.geometry.map(g=>[g.lat,g.lon])));}
-  return out;
+  if(j.remark&&!(j.elements||[]).length)throw new Error('OpenStreetMap: '+j.remark);
+  for(const el of j.elements||[]){const tags=el.tags||{},ll=g=>g.filter(Boolean).map(p=>[p.lat,p.lon]);
+    if(el.type==='way'&&el.geometry)out.push({tags,...ring(ll(el.geometry))});
+    else if(el.type==='relation')for(const f of joinLines((el.members||[]).filter(m=>m.type==='way'&&m.role!=='inner'&&m.geometry).map(m=>({pts:ll(m.geometry),closed:false}))))out.push({tags,...f});}
+  return out.filter(f=>f.pts.length>1);
 }
+// Chain open lines whose ends meet at a point no other line touches, so one feature is one polyline.
+function joinLines(feats){
+  const key=p=>p[0].toFixed(7)+','+p[1].toFixed(7),deg=new Map(),out=[],open=[];
+  for(const f of feats){if(f.closed){out.push(f);continue;}open.push({...f,used:false});
+    f.pts.forEach((p,i)=>{const k=key(p);deg.set(k,(deg.get(k)||0)+(i===0||i===f.pts.length-1?1:2));});}
+  const ends=new Map();for(const f of open)for(const p of[f.pts[0],f.pts[f.pts.length-1]]){const k=key(p);if(!ends.has(k))ends.set(k,[]);ends.get(k).push(f);}
+  const grow=pts=>{for(;;){const k=key(pts[pts.length-1]);if(deg.get(k)!==2)return pts;const n=ends.get(k).find(f=>!f.used);if(!n)return pts;
+    n.used=true;pts=pts.concat((key(n.pts[0])===k?n.pts:[...n.pts].reverse()).slice(1));}};
+  for(const f of open){if(f.used)continue;f.used=true;const pts=grow(grow(f.pts).slice().reverse());out.push({...f,...ring(pts),used:undefined});}
+  return out;}
 function ring(pts){const a=pts[0],b=pts[pts.length-1];const closed=pts.length>3&&a[0]===b[0]&&a[1]===b[1];
   return{pts:closed?pts.slice(0,-1):pts,closed};}
 
@@ -364,31 +449,27 @@ async function fetchArcGIS(url,a){
     offset+=j.features.length;}
   return out;
 }
-async function fetchLayer(kind,a){
-  const src=$(kind+'Src').value;
-  if(src==='arcgis'){const u=$(kind+'Url').value;if(!u.trim())throw new Error(`Paste a ${kind==='curb'?'curb':'building'} layer URL first`);return fetchArcGIS(u,a);}
-  if(src==='aerial')return traceCurbsFromAerial(a);
-  return fetchOSM(kind,a);
-}
-
 /* ---------- auto-trace curbs from the aerial image ----------
    1. Download the aerial for the area from the first source in mapChain() whose pixels the browser
       may read. That needs CORS: Esri allows it, Ramsey County's server doesn't, so it is skipped.
    2. Pull OSM street centerlines and sample the pavement color along them (median + spread).
    3. Grow the paved area out from the centerlines: pixels close to that color AND within
       "max curb offset" of a centerline. Fill small holes (cars, lane paint), smooth.
-   4. Trace the edge of the paved area (marching squares) → simplify → curb polylines.
+   4. Measure the curb offset along each side of each street and hold the street's usual offset where
+      the edge jumps (driveways and lots push it out, shadows and trees pull it in). Corners are left
+      as detected so curb returns survive. What was cut off outside the curb gives the driveway edges.
+   5. Trace the edge of the paved area (marching squares) → simplify → curb polylines.
    It's a draft: tree canopy and shadows over the gutter will bend or break the line. */
 const llToMerc=(la,lo)=>[MERC_R*lo*Math.PI/180,MERC_R*Math.log(Math.tan(Math.PI/4+la*Math.PI/360))];
 const mercToLL=(x,y)=>[(2*Math.atan(Math.exp(y/MERC_R))-Math.PI/2)*180/Math.PI,x/MERC_R*180/Math.PI];
-const ROAD_RE='^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street)(_link)?$';
+const ROAD_RE='^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street)(_link)?$';const ROAD_TEST=new RegExp(ROAD_RE),ROAD_Q=`way["highway"~"${ROAD_RE}"]`;
 let lastTrace=null;   // {url, bounds} pavement mask for the "show detected pavement" overlay
 
 function loadImg(url,ms=30000){return new Promise((res,rej)=>{const im=new Image(),t=setTimeout(()=>{rej(new Error('timeout'));im.src='';},ms);im.crossOrigin='anonymous';
   im.onload=()=>{clearTimeout(t);res(im);};im.onerror=()=>{clearTimeout(t);rej(new Error('failed'));};im.src=url;});}
 async function fetchAerialPixels(a){
   const[x0,y0]=llToMerc(a.s,a.w),[x1,y1]=llToMerc(a.n,a.e),k=Math.cos((a.s+a.n)/360*Math.PI);
-  const res=Math.max(0.3,(x1-x0)*k/2048,(y1-y0)*k/2048);               // ground m/px, ~1 ft
+  const res=Math.max(0.1524,(x1-x0)*k/2048,(y1-y0)*k/2048);            // ground m/px: 0.5 ft, coarser for big areas
   const W=Math.max(16,Math.round((x1-x0)*k/res)),H=Math.max(16,Math.round((y1-y0)*k/res));
   let data=null,src=null;const chain=mapChain().filter(s=>aerCovers(s,(a.s+a.n)/2,(a.w+a.e)/2));
   for(const s of chain){
@@ -454,58 +535,114 @@ function simplifyDP(pts,tol){if(pts.length<3)return pts;const keep=new Uint8Arra
   return pts.filter((_,k)=>keep[k]);}
 const polyLen=p=>p.reduce((s,q,i)=>i?s+Math.hypot(q[0]-p[i-1][0],q[1]-p[i-1][1]):0,0);
 
-async function traceCurbsFromAerial(a){
+/* Step 4. lab[i] = nearest centerline sample of pixel i. Returns the cleaned mask and the driveway mask. */
+function holdCurb(m,W,H,S,lab,dist,maxD,ftPx,zone){
+  const n=S.x.length,at=(x,y)=>x>=0&&y>=0&&x<W&&y<H?m[(y|0)*W+(x|0)]:-1;
+  const raw=[new Float32Array(n).fill(NaN),new Float32Array(n).fill(NaN)],use=[new Float32Array(n).fill(NaN),new Float32Array(n).fill(NaN)];
+  for(let s=0;s<2;s++){const sg=s?1:-1;
+    for(let i=0;i<n;i++){if(zone[i])continue;
+      for(let d=0;d<=maxD+1;d+=.5){const v=at(S.x[i]-S.ty[i]*sg*d+.5,S.y[i]+S.tx[i]*sg*d+.5);if(v===1)continue;if(v===0)raw[s][i]=d;break;}}
+    const w=Math.round(60*ftPx),step=Math.max(1,Math.round(2*ftPx)),near=1.5*ftPx;
+    for(const[a,b]of S.runs){for(let c=a;c<b;c+=step){
+        if(zone[c]&&zone[Math.min(b-1,c+step-1)])continue;
+        // nearest 120 ft of street, reaching further along one way next to a corner or the end
+        const v=[],want=2*w/step;let tot=0;for(let k=0;tot<want&&k<=3*w;k+=step)for(const j of k?[c-k,c+k]:[c]){if(j<a||j>=b||zone[j])continue;tot++;if(raw[s][j]>3*ftPx)v.push(raw[s][j]);}
+        if(v.length<8||v.length<tot*.4)continue;                                    // not enough curb seen here: leave as detected
+        v.sort((p,q)=>p-q);const med=v[v.length>>1],ok=v.filter(q=>Math.abs(q-med)<=2.5*ftPx);
+        if(ok.length<v.length*.4)continue;const e=ok.reduce((p,q)=>p+q,0)/ok.length;
+        for(let j=c;j<Math.min(b,c+step);j++)if(!zone[j])use[s][j]=Math.abs(raw[s][j]-e)<=near?raw[s][j]:e;}}}
+  const out=m.slice(),cutM=new Uint8Array(W*H);let held=0,all=0;
+  for(let s=0;s<2;s++)for(let i=0;i<n;i++)if(use[s][i]===use[s][i]){all++;if(use[s][i]!==raw[s][i])held++;}
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const p=y*W+x,i=lab[p];if(i<0||dist[p]>maxD)continue;
+    if(S.end[i]&&Math.abs((x-S.x[i])*S.tx[i]+(y-S.y[i])*S.ty[i])>2)continue;              // past the end of a street
+    const s=(y-S.y[i])*S.tx[i]-(x-S.x[i])*S.ty[i]>0?1:0,u=use[s][i];if(u!==u)continue;
+    if(dist[p]<u)out[p]=1;else if(m[p]){out[p]=0;cutM[p]=1;}}
+  return{m:out,cutM,use,held:all?held/all:0};}
+/* Side edges of the driveways: pieces cut off outside the curb, 6–45 ft wide along the street. */
+function driveEdges(cutM,W,H,S,lab,dist,use,maxD,ftPx){
+  const N=W*H,r=Math.max(1,Math.round(1.5*ftPx)),d=morph(morph(cutM,W,H,r,false),W,H,r,true),keep=new Uint8Array(N),seen=new Uint8Array(N),st=[];
+  for(let i=0;i<N;i++){if(!d[i]||seen[i])continue;const comp=[],bins=new Set();st.push(i);seen[i]=1;
+    while(st.length){const j=st.pop();comp.push(j);bins.add(lab[j]);const x=j%W,y=(j/W)|0;
+      for(const q of[x>0?j-1:-1,x<W-1?j+1:-1,y>0?j-W:-1,y<H-1?j+W:-1])if(q>=0&&d[q]&&!seen[q]){seen[q]=1;st.push(q);}}
+    let lo=1e9,hi=-1;for(const b of bins){if(b<lo)lo=b;if(b>hi)hi=b;}const wide=(hi-lo+1)/ftPx;
+    if(wide>=6&&wide<=45&&comp.length>=60*ftPx*ftPx)for(const j of comp)keep[j]=1;}
+  const off=([x,y])=>{const p=Math.min(H-1,Math.round(y))*W+Math.min(W-1,Math.round(x)),i=lab[p];if(i<0||x<3||y<3||x>W-4||y>H-4)return false;
+    const s=(y-S.y[i])*S.tx[i]-(x-S.x[i])*S.ty[i]>0?1:0;return dist[p]>use[s][i]+1.5*ftPx&&dist[p]<maxD-2*ftPx;};
+  const runs=[];
+  for(const line of marchingSquares(boxBlur(Float32Array.from(keep),W,H,1),W,H,.5)){
+    let k=line.findIndex(p=>!off(p));if(k<0)continue;const L=[...line.slice(k),...line.slice(1,k+1)];   // start the loop on the curb
+    let cur=[];for(const p of L){if(off(p))cur.push(p);else{if(cur.length>1&&polyLen(cur)>=5*ftPx)runs.push(cur);cur=[];}}
+    if(cur.length>1&&polyLen(cur)>=5*ftPx)runs.push(cur);}
+  return runs;}
+
+async function traceFromAerial(a,roadsP,wantDrive){
   const tol=+$('traceTol').value,maxFt=+$('traceMax').value||45;
-  const[img,roads]=await Promise.all([fetchAerialPixels(a),fetchOSM('road',a)]);
+  const[img,roads]=await Promise.all([fetchAerialPixels(a),roadsP]);
   const{W,H,data,res}=img,N=W*H,ftPx=0.3048/res;   // pixels per foot
   if(!roads.length)throw new Error('No street centerlines in this area to start from — select an area with streets');
-  const ch=[0,1,2].map(c=>{const v=new Float32Array(N);for(let i=0;i<N;i++)v[i]=data[i*4+c];return boxBlur(v,W,H,1);});
-  // seed pixels along the centerlines
-  const seed=new Uint8Array(N),seeds=[];
-  for(const f of roads){const P=f.pts.map(p=>img.toPx(p[0],p[1]));
-    for(let i=0;i+1<P.length;i++){const[x0,y0]=P[i],[x1,y1]=P[i+1],n=Math.ceil(Math.hypot(x1-x0,y1-y0)*2);
-      for(let k=0;k<=n;k++){const x=Math.round(x0+(x1-x0)*k/n),y=Math.round(y0+(y1-y0)*k/n);
-        if(x>=0&&y>=0&&x<W&&y<H&&!seed[y*W+x]){seed[y*W+x]=1;seeds.push(y*W+x);}}}}
+  const ch=[0,1,2].map(c=>{const v=new Float32Array(N);for(let i=0;i<N;i++)v[i]=data[i*4+c];return boxBlur(v,W,H,Math.max(1,Math.round(ftPx)));});
+  // sample the centerlines every pixel: seeds for the pavement color, stations for the curb offsets
+  const S={x:[],y:[],tx:[],ty:[],end:[],runs:[]},seed=new Int32Array(N).fill(-1),seeds=[],cross=[],deg=new Map();
+  for(const f of roads)f.pts.forEach((p,i)=>{const k=p[0].toFixed(7)+','+p[1].toFixed(7),d=(deg.get(k)||0)+(!f.closed&&(i===0||i===f.pts.length-1)?1:2);deg.set(k,d);if(d>=3)cross.push(img.toPx(p[0],p[1]));});
+  for(const f of roads){const P=(f.closed?[...f.pts,f.pts[0]]:f.pts).map(p=>img.toPx(p[0],p[1]).map(v=>v-.5));let run=S.x.length;
+    const flush=()=>{if(S.x.length-run>1){S.runs.push([run,S.x.length]);S.end[run]=S.end[S.x.length-1]=true;}run=S.x.length;};
+    for(let i=0;i+1<P.length;i++){const[x0,y0]=P[i],[x1,y1]=P[i+1],L=Math.hypot(x1-x0,y1-y0);if(!L)continue;const n=Math.ceil(L);
+      for(let k=0;k<n;k++){const X=x0+(x1-x0)*k/n,Y=y0+(y1-y0)*k/n,x=Math.round(X),y=Math.round(Y);
+        if(x<0||y<0||x>=W||y>=H){flush();continue;}
+        S.x.push(X);S.y.push(Y);S.tx.push((x1-x0)/L);S.ty.push((y1-y0)/L);S.end.push(false);
+        if(seed[y*W+x]<0){seed[y*W+x]=S.x.length-1;seeds.push(y*W+x);}}}
+    flush();}
   if(seeds.length<20)throw new Error('Street centerlines barely enter the selected area — draw a bigger box');
   const med=arr=>{const s=Float32Array.from(arr).sort();return s[s.length>>1];};
   const ref=ch.map(c=>med(seeds.map(i=>c[i])));
   const cdist=i=>Math.hypot(ch[0][i]-ref[0],ch[1][i]-ref[1],ch[2][i]-ref[2]);
   const spread=med(seeds.map(cdist));
   const T=Math.min(70,Math.max(16,2.2*spread+12))*tol;
-  // distance (px) from the nearest centerline — two-pass chamfer
-  const dist=new Float32Array(N).fill(1e9);for(const i of seeds)dist[i]=0;const D2=Math.SQRT2;
-  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=y*W+x;let d=dist[i];
-    if(x>0)d=Math.min(d,dist[i-1]+1);if(y>0){d=Math.min(d,dist[i-W]+1);if(x>0)d=Math.min(d,dist[i-W-1]+D2);if(x<W-1)d=Math.min(d,dist[i-W+1]+D2);}dist[i]=d;}
-  for(let y=H-1;y>=0;y--)for(let x=W-1;x>=0;x--){const i=y*W+x;let d=dist[i];
-    if(x<W-1)d=Math.min(d,dist[i+1]+1);if(y<H-1){d=Math.min(d,dist[i+W]+1);if(x<W-1)d=Math.min(d,dist[i+W+1]+D2);if(x>0)d=Math.min(d,dist[i+W-1]+D2);}dist[i]=d;}
+  // nearest centerline sample + distance (px) for every pixel, swept both ways
+  const lab=seed.slice(),dist=new Float32Array(N).fill(1e9);
+  const dTo=(x,y,l)=>Math.hypot(x-S.x[l],y-S.y[l]);
+  for(const i of seeds)dist[i]=dTo(i%W,(i/W)|0,lab[i]);
+  const tryL=(i,x,y,j)=>{const l=lab[j];if(l<0||l===lab[i])return;const d=dTo(x,y,l);if(d<dist[i]){dist[i]=d;lab[i]=l;}};
+  for(let pass=0;pass<2;pass++){
+    for(let y=0;y<H;y++){for(let x=0;x<W;x++){const i=y*W+x;if(x)tryL(i,x,y,i-1);if(y){tryL(i,x,y,i-W);if(x)tryL(i,x,y,i-W-1);if(x<W-1)tryL(i,x,y,i-W+1);}}
+      for(let x=W-2;x>=0;x--)tryL(y*W+x,x,y,y*W+x+1);}
+    for(let y=H-1;y>=0;y--){for(let x=W-1;x>=0;x--){const i=y*W+x;if(x<W-1)tryL(i,x,y,i+1);if(y<H-1){tryL(i,x,y,i+W);if(x<W-1)tryL(i,x,y,i+W+1);if(x)tryL(i,x,y,i+W-1);}}
+      for(let x=1;x<W;x++)tryL(y*W+x,x,y,y*W+x-1);}}
   const maxD=maxFt*ftPx;
   // grow the pavement from the seeds
   let m=new Uint8Array(N);const ok=i=>dist[i]<=maxD&&cdist(i)<=T;const st=[];
   for(const i of seeds)if(ok(i)){m[i]=1;st.push(i);}
   while(st.length){const j=st.pop(),x=j%W,y=(j/W)|0;
     for(const n of[x>0?j-1:-1,x<W-1?j+1:-1,y>0?j-W:-1,y<H-1?j+W:-1])if(n>=0&&!m[n]&&ok(n)){m[n]=1;st.push(n);}}
-  for(const i of seeds)if(dist[i]===0)m[i]=1;      // centerline itself is pavement even under a car
+  for(const i of seeds)m[i]=1;      // centerline itself is pavement even under a car
   const r=Math.max(1,Math.round(2*ftPx));
   m=morph(morph(m,W,H,r,true),W,H,r,false);         // close: bridge paint / small gaps
   m=fillHoles(m,W,H,Math.round(500*ftPx*ftPx));     // cars, manholes, lane paint up to ~500 sq ft
-  m=morph(morph(m,W,H,1,false),W,H,1,true);         // open: drop 1-px spurs
+  const sp=Math.max(1,Math.round(ftPx));
+  m=morph(morph(m,W,H,sp,false),W,H,sp,true);       // open: drop 1-ft spurs
+  let drive=[],held=0;
+  if($('traceFix').checked||wantDrive){
+    const zone=new Uint8Array(S.x.length),R=60*ftPx;for(const[cx,cy]of cross)for(let i=0;i<zone.length;i++)if(Math.hypot(S.x[i]-cx,S.y[i]-cy)<R)zone[i]=1;
+    const c=holdCurb(m,W,H,S,lab,dist,maxD,ftPx,zone);
+    if(wantDrive)drive=driveEdges(c.cutM,W,H,S,lab,dist,c.use,maxD,ftPx).map(l=>({pts:simplifyDP(l,.45*ftPx+.4).map(p=>img.toLL(p[0]+.5,p[1]+.5)),closed:false}));
+    if($('traceFix').checked){m=c.m;held=c.held;}}
   let cov=0;for(let i=0;i<N;i++)cov+=m[i];
   for(let x=0;x<W;x++){m[x]=0;m[(H-1)*W+x]=0;}for(let y=0;y<H;y++){m[y*W]=0;m[y*W+W-1]=0;}   // close contours inside the frame
   const f=boxBlur(Float32Array.from(m),W,H,1);
   // trace, cut off the artificial edges along the frame, simplify, drop short bits
-  const out=[],edge=3,inFrame=([x,y])=>x>edge&&y>edge&&x<W-1-edge&&y<H-1-edge,minLen=15*ftPx;
+  const out=[],edge=3,inFrame=([x,y])=>x>edge&&y>edge&&x<W-1-edge&&y<H-1-edge,minLen=15*ftPx,tolPx=.45*ftPx+.4;
   for(const line of marchingSquares(f,W,H,0.5)){
     const closed=line.length>3&&line[0][0]===line[line.length-1][0]&&line[0][1]===line[line.length-1][1];
     let runs=[],cur=[];for(const p of line){if(inFrame(p))cur.push(p);else{if(cur.length>1)runs.push(cur);cur=[];}}if(cur.length>1)runs.push(cur);
-    if(closed&&runs.length===1&&runs[0].length===line.length){const s=simplifyDP(line.slice(0,-1),0.9);if(polyLen(line)>=minLen*2)out.push({pts:s.map(p=>img.toLL(p[0],p[1])),closed:true});continue;}
+    if(closed&&runs.length===1&&runs[0].length===line.length){const s=simplifyDP(line.slice(0,-1),tolPx);if(polyLen(line)>=minLen*2)out.push({pts:s.map(p=>img.toLL(p[0]+.5,p[1]+.5)),closed:true});continue;}
     if(closed&&runs.length>1&&inFrame(line[0])){runs[0]=[...runs.pop(),...runs[0]];}   // a loop cut by the frame: rejoin across its start
-    for(const run of runs){if(polyLen(run)<minLen)continue;out.push({pts:simplifyDP(run,0.9).map(p=>img.toLL(p[0],p[1])),closed:false});}}
+    for(const run of runs){if(polyLen(run)<minLen)continue;out.push({pts:simplifyDP(run,tolPx).map(p=>img.toLL(p[0]+.5,p[1]+.5)),closed:false});}}
   // pavement overlay image
   const mc=document.createElement('canvas');mc.width=W;mc.height=H;const mg=mc.getContext('2d'),id=mg.createImageData(W,H);
   for(let i=0;i<N;i++)if(m[i]){id.data[i*4]=241;id.data[i*4+1]=180;id.data[i*4+2]=52;id.data[i*4+3]=110;}
   mg.putImageData(id,0,0);lastTrace={url:mc.toDataURL(),bounds:[[a.s,a.w],[a.n,a.e]]};
-  log(`Auto-trace: ${AER_SRC[img.src]} · ${roads.length} streets · pavement ref rgb(${ref.map(v=>v|0).join(',')}) · tolerance ${T.toFixed(0)} · ${(cov/N*100).toFixed(0)}% paved · ${(res/0.3048).toFixed(2)} ft/px`);
-  return out;
+  log(`Auto-trace: ${AER_SRC[img.src]} · ${roads.length} streets · pavement ref rgb(${ref.map(v=>v|0).join(',')}) · tolerance ${T.toFixed(0)} · ${(cov/N*100).toFixed(0)}% paved · held ${(held*100).toFixed(0)}% of curb · ${(res/0.3048).toFixed(2)} ft/px`);
+  return{curb:out,drive};
 }
 
 /* ---------- clip polylines to the area (lat/lon, Liang–Barsky per segment) ---------- */
@@ -523,46 +660,74 @@ function clipLine(pts,a){const runs=[];let cur=null;
 const inArea=(p,a)=>p[0]>=a.s&&p[0]<=a.n&&p[1]>=a.w&&p[1]<=a.e;
 
 /* ---------- draft ---------- */
+function railPair(f){   // OSM maps the track centerline; the RR code is the rail: offset half the 4'-8.5" gauge each side
+  const P=f.closed?[...f.pts,f.pts[0]]:f.pts,ky=111132/.3048,kx=ky*Math.cos(P[0][0]*Math.PI/180),q=P.map(p=>[p[1]*kx,p[0]*ky]);
+  return[-1,1].map(sg=>({pts:q.map((p,i)=>{const a=q[Math.max(0,i-1)],b=q[Math.min(q.length-1,i+1)],dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy)||1,o=sg*2.354;
+    return[(p[1]+dx/L*o)/ky,(p[0]-dy/L*o)/kx];}),closed:false}));}
 async function draft(){
-  if(!area)return;const a={...area},btn=$('draftBtn');btn.disabled=true;btn.textContent='… drafting';
+  if(!area)return;const a={...area},btn=$('draftBtn'),act=rows.filter(r=>r.on);
+  if(!act.length){banner('Tick at least one layer.');return;}
+  btn.disabled=true;btn.textContent='… drafting';
   const crs=$('crs').value,[E0,N0]=llToSurvey(a.s,a.w);
   const toXY=([la,lo])=>{const[E,N]=llToSurvey(la,lo);return crs==='local'?[E-E0,N-N0]:[E,N];};
-  if($('curbOn').checked&&$('curbSrc').value==='aerial')lastTrace=null;
-  const d={crs,origin:[E0,N0],area:a,layers:{CURB:[],BLDG:[]},ll:{CURB:[],BLDG:[]}};
-  const jobs=[];
-  if($('curbOn').checked)jobs.push(['curb','CURB']);
-  if($('bldgOn').checked)jobs.push(['bldg','BLDG']);
-  if(!jobs.length){banner('Tick at least one layer.');btn.disabled=false;btn.textContent='✏ Draft CAD lines';return;}
-  await Promise.all(jobs.map(async([kind,L])=>{
-    try{const feats=await fetchLayer(kind,a);
-      for(const f of feats){
-        if(L==='BLDG'){ // keep whole footprints that touch the area
-          if(f.pts.some(p=>inArea(p,a))||clipLine(f.closed?[...f.pts,f.pts[0]]:f.pts,a).length){d.ll[L].push(f);d.layers[L].push({pts:f.pts.map(toXY),closed:f.closed});}
-        }else for(const run of clipLine(f.closed?[...f.pts,f.pts[0]]:f.pts,a)){d.ll[L].push({pts:run,closed:false});d.layers[L].push({pts:run.map(toXY),closed:false});}}
-      log(`${L}: <b>${d.layers[L].length}</b> ${L==='BLDG'?'footprints':'lines'} from ${{osm:'OpenStreetMap',arcgis:'ArcGIS',aerial:'aerial auto-trace'}[$(kind+'Src').value]}`,d.layers[L].length?'ok':'');
-      if(!d.layers[L].length&&kind==='curb'&&$('curbSrc').value==='osm')log('OpenStreetMap has few mapped curbs — use an ArcGIS curb layer for full coverage.');
-    }catch(err){log(`${L}: ${esc(err.message)}`,'err');banner(`${L}: ${err.message}`,6000);}
-  }));
+  const d={crs,origin:[E0,N0],area:a,feats:[]},def=r=>FEATURES.find(f=>f.k===r.k);
+  const tr=act.filter(r=>r.src==='aerial'),os=act.filter(r=>r.src==='osm');
+  if(tr.length)lastTrace=null;
+  const parts=os.flatMap(r=>def(r).q||[]);if(tr.length||os.some(r=>r.k==='cl'))parts.unshift(ROAD_Q);
+  const osmP=parts.length?fetchOSM(parts,a):Promise.resolve([]);osmP.catch(()=>{});
+  const roadsP=osmP.then(o=>joinLines(o.filter(f=>ROAD_TEST.test(f.tags.highway||''))));roadsP.catch(()=>{});
+  const traceP=tr.length?traceFromAerial(a,roadsP,tr.some(r=>r.k==='drive')):null;traceP?.catch(()=>{});
+  const errs=new Set();
+  const got=await Promise.all(act.map(async r=>{
+    try{
+      if(r.src==='arcgis'){if(!r.url.trim())throw new Error('paste its GIS layer URL first');return await fetchArcGIS(r.url,a);}
+      if(r.src==='aerial')return(await traceP)[r.k];
+      if(r.k==='cl')return await roadsP;
+      const f=joinLines((await osmP).filter(o=>def(r).osm(o.tags)));return r.k==='rail'?f.flatMap(railPair):f;
+    }catch(err){const shared=r.src!=='arcgis';if(!shared||!errs.has(err.message)){log(`${shared?(r.src==='osm'?'OpenStreetMap':'Auto-trace'):esc(r.name)}: ${esc(err.message)}`,'err');banner(`${shared?'':r.name+': '}${err.message}`,6000);}errs.add(err.message);return null;}}));
+  act.forEach((r,i)=>{if(!got[i])return;const[,layer]=spOf(r);let n=0;
+    const add=(ll,closed)=>{d.feats.push({k:r.k,code:r.code,layer,ll,pts:ll.map(toXY),closed});n++;};
+    for(const f of got[i]){const P=f.closed?[...f.pts,f.pts[0]]:f.pts,runs=clipLine(P,a);if(!runs.length)continue;
+      if(def(r)?.whole||(f.closed&&f.pts.every(p=>inArea(p,a))))add(f.pts,f.closed);   // whole footprints that touch the area
+      else for(const run of runs)add(run,false);}
+    if(n||r.src!=='osm')log(`${esc(r.name)}: <b>${n}</b> on ${layer}`,n?'ok':'');});
+  const none=act.filter((r,i)=>got[i]&&r.src==='osm'&&!d.feats.some(f=>f.k===r.k));
+  if(none.length)log(`Nothing mapped in OpenStreetMap here for: ${none.map(r=>esc(r.name)).join(', ')}`);
   drawing=d;btn.disabled=false;btn.textContent='✏ Draft CAD lines';
   renderOverlay();updateDrawInfo();
   needFit=true;if(view==='cad')fitCad();
 }
-function renderOverlay(){if(!overlay)return;overlay.clearLayers();if(!drawing)return;
+const colOf=k=>rows.find(r=>r.k===k)?.col||'#ffffff';
+const byLayer=()=>{const m=new Map();for(const f of drawing?.feats||[]){if(!m.has(f.layer))m.set(f.layer,[]);m.get(f.layer).push(f);}return m;};
+const styleOf=code=>{const[,,aci,lt]=SP_LINES[code];return{aci,lt,col:aciHex(aci),dash:SIMPLE_LT[lt]||[]};};
+function renderOverlay(){renderLegend();if(!overlay)return;overlay.clearLayers();if(!drawing)return;
   if($('showPave').checked&&lastTrace)L.imageOverlay(lastTrace.url,lastTrace.bounds,{interactive:false}).addTo(overlay);
-  for(const f of drawing.ll.CURB)L.polyline(f.pts,{color:'#35c184',weight:3,interactive:false}).addTo(overlay);
-  for(const f of drawing.ll.BLDG)(f.closed?L.polygon:L.polyline)(f.pts,{color:'#7fb3ff',weight:2,fillOpacity:.12,interactive:false}).addTo(overlay);}
+  for(const f of drawing.feats)(f.closed?L.polygon:L.polyline)(f.ll,{color:colOf(f.k),weight:f.k==='curb'?3:2,fill:f.closed,fillOpacity:.12,interactive:false}).addTo(overlay);}
+function renderLegend(){   // photo: high-contrast colors by feature · CAD: city layer colors
+  const sw=(c,t)=>`<span><i style="background:${c}"></i>${esc(t)}</span>`;
+  const items=view==='cad'?[...byLayer()].map(([l,f])=>sw(styleOf(f[0].code).col,l)):[...new Set((drawing?.feats||[]).map(f=>f.k))].map(k=>sw(colOf(k),rows.find(r=>r.k===k)?.name||'Removed row'));
+  $('legend').innerHTML=items.join('')+sw('var(--gold)','AREA');}
 function updateDrawInfo(){
-  const has=drawing&&(drawing.layers.CURB.length+drawing.layers.BLDG.length)>0;
+  const has=!!drawing?.feats.length,m=byLayer();
   $('dxfBtn').disabled=$('clearBtn').disabled=!has;
-  $('jobpill').textContent=has?`${drawing.layers.CURB.length} curb · ${drawing.layers.BLDG.length} bldg`:'no drawing';
+  $('jobpill').textContent=has?`${drawing.feats.length} lines · ${m.size} layers`:'no drawing';
   if(!drawing){$('drawInfo').innerHTML='';return;}
-  const vc=k=>drawing.layers[k].reduce((s,f)=>s+f.pts.length,0);
   $('drawInfo').innerHTML=`<h4>Drawing</h4>`+
-    `<div class="kv"><span class="k">CURB</span><span class="v">${drawing.layers.CURB.length} lines · ${vc('CURB')} vtx</span></div>`+
-    `<div class="kv"><span class="k">BLDG</span><span class="v">${drawing.layers.BLDG.length} polys · ${vc('BLDG')} vtx</span></div>`+
+    [...m].map(([l,f])=>`<div class="kv"><span class="k">${l}</span><span class="v">${f.length} · ${f.reduce((s,q)=>s+q.pts.length,0)} vtx</span></div>`).join('')+
     `<div class="kv"><span class="k">Coords</span><span class="v">${drawing.crs==='local'?'Local ft':'Ramsey Co. ft'}</span></div>`+
     (drawing.crs==='local'?`<div class="kv"><span class="k">0,0 =</span><span class="v">E ${drawing.origin[0].toFixed(2)} N ${drawing.origin[1].toFixed(2)}</span></div>`:'');
 }
+/* layer rows in the side panel */
+function renderRows(openK){
+  const box=$('lyrList'),open=new Set([...box.querySelectorAll('details[open]')].map(e=>e.dataset.k));if(openK)open.add(openK);
+  $('lyrList').after($('traceF'));   // park the shared trace settings before rebuilding
+  box.innerHTML=rows.map((r,i)=>`<details class="lyr" data-k="${esc(r.k)}" ${open.has(r.k)?'open':''}><summary><span class="hd"><input type="checkbox" data-f="on" data-i="${i}" aria-label="Draft ${esc(r.name)}" ${r.on?'checked':''}> ${esc(r.name)} <i style="background:${esc(r.col)}"></i></span><span class="lay">${r.code} · ${spOf(r)[1]}</span></summary>`+
+    `<div class="field"><label>Source</label><select data-f="src" data-i="${i}" aria-label="${esc(r.name)} source">${srcOpts(r).map(([v,t])=>`<option value="${v}" ${v===r.src?'selected':''}>${t}</option>`).join('')}</select></div>`+
+    (r.src==='arcgis'?`<div class="field"><label>GIS layer URL</label><input data-f="url" data-i="${i}" aria-label="${esc(r.name)} GIS layer URL" value="${esc(r.url)}" placeholder="https://…/MapServer/0"></div><div class="note">A MapServer/FeatureServer <b>layer</b> URL, ending in a number.</div>`:'')+
+    `<div class="field"><label>City code and layer</label><select data-f="code" data-i="${i}" aria-label="${esc(r.name)} city code">${Object.entries(SP_LINES).map(([c,e])=>`<option value="${c}" ${c===r.code?'selected':''}>${c} · ${esc(e[0])} · ${e[1]}</option>`).join('')}</select></div>`+
+    (r.custom?`<button class="btn ghost" style="margin-top:8px" data-f="del" data-i="${i}">Remove</button>`:'')+`</details>`).join('');
+  const t=rows.find(r=>r.k==='curb'&&r.src==='aerial')||rows.find(r=>r.k==='drive'&&r.src==='aerial');
+  $('traceF').hidden=!t;if(t)box.querySelector(`details[data-k="${t.k}"]`).appendChild($('traceF'));}
 
 /* ---------- CAD canvas ---------- */
 const cam={cx:0,cy:0,s:1};   // world center + pixels per ft
@@ -585,13 +750,14 @@ function drawCad(){
   const a=drawing.area,toXY=p=>{const[E,N]=llToSurvey(p[0],p[1]);return drawing.crs==='local'?[E-drawing.origin[0],N-drawing.origin[1]]:[E,N];};
   ctx.setLineDash([6,4]);ctx.strokeStyle=css('--gold');ctx.lineWidth=1.2;ctx.beginPath();
   [[a.s,a.w],[a.s,a.e],[a.n,a.e],[a.n,a.w]].map(toXY).map(W2S).forEach(([X,Y],i)=>i?ctx.lineTo(X,Y):ctx.moveTo(X,Y));ctx.closePath();ctx.stroke();ctx.setLineDash([]);
-  for(const[k,col,lw]of[['BLDG','--bldg',1.5],['CURB','--curb',2]]){ctx.strokeStyle=css(col);ctx.lineWidth=lw;
-    for(const f of drawing.layers[k]){ctx.beginPath();f.pts.map(W2S).forEach(([X,Y],i)=>i?ctx.lineTo(X,Y):ctx.moveTo(X,Y));if(f.closed)ctx.closePath();ctx.stroke();}}
+  for(const fs of byLayer().values()){const st=styleOf(fs[0].code);ctx.strokeStyle=st.col;ctx.lineWidth=1.5;ctx.setLineDash(st.dash);
+    for(const f of fs){ctx.beginPath();f.pts.map(W2S).forEach(([X,Y],i)=>i?ctx.lineTo(X,Y):ctx.moveTo(X,Y));if(f.closed)ctx.closePath();ctx.stroke();}}
+  ctx.setLineDash([]);
   ctx.fillStyle=css('--mut');ctx.font='600 10px '+css('--mono');ctx.textAlign='right';ctx.fillText(`grid ${g} ft`,w-12,h-12);
 }
 function fitCad(){if(!drawing)return;let mnx=1/0,mny=1/0,mxx=-1/0,mxy=-1/0;
   const a=drawing.area,corners=[[a.s,a.w],[a.n,a.e]].map(([la,lo])=>{const[E,N]=llToSurvey(la,lo);return drawing.crs==='local'?[E-drawing.origin[0],N-drawing.origin[1]]:[E,N];});
-  for(const f of[{pts:corners},...drawing.layers.CURB,...drawing.layers.BLDG])for(const[x,y]of f.pts){mnx=Math.min(mnx,x);mny=Math.min(mny,y);mxx=Math.max(mxx,x);mxy=Math.max(mxy,y);}
+  for(const f of[{pts:corners},...drawing.feats])for(const[x,y]of f.pts){mnx=Math.min(mnx,x);mny=Math.min(mny,y);mxx=Math.max(mxx,x);mxy=Math.max(mxy,y);}
   if(!isFinite(mnx))return;needFit=false;cam.cx=(mnx+mxx)/2;cam.cy=(mny+mxy)/2;
   cam.s=Math.min((cv.clientWidth||800)/(mxx-mnx||10),(cv.clientHeight||600)/(mxy-mny||10))*.88;drawCad();}
 let drag=null;
@@ -603,24 +769,29 @@ cv.addEventListener('pointerup',()=>{drag=null;cv.style.cursor='grab';});
 cv.addEventListener('wheel',e=>{e.preventDefault();const r=cv.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;
   const[wx,wy]=S2W(px,py);cam.s*=Math.exp(-e.deltaY*.0015);const[nx,ny]=S2W(px,py);cam.cx+=wx-nx;cam.cy+=wy-ny;drawCad();},{passive:false});
 
-/* ---------- DXF (R12 ASCII: POLYLINE on layers CURB / BLDG) ---------- */
+/* ---------- DXF (R12 ASCII: POLYLINE on the City of Saint Paul layers) ---------- */
 function exportDXF(){if(!drawing)return;const o=[],p=(c,v)=>o.push(c,v);
-  p(0,'SECTION');p(2,'HEADER');p(9,'$ACADVER');p(1,'AC1009');p(0,'ENDSEC');
-  p(0,'SECTION');p(2,'TABLES');p(0,'TABLE');p(2,'LAYER');p(70,3);
-  for(const[n,c]of[['AREA',2],['CURB',3],['BLDG',5]]){p(0,'LAYER');p(2,n);p(70,0);p(62,c);p(6,'CONTINUOUS');}
+  p(0,'SECTION');p(2,'HEADER');p(9,'$ACADVER');p(1,'AC1009');p(9,'$LTSCALE');p(40,20);p(0,'ENDSEC');   // the kit's linetypes are in plotted units: 20 = 1"=20'
+  const lays=[...byLayer()].map(([l,f])=>[l,styleOf(f[0].code).aci,ltName(styleOf(f[0].code).lt)]);
+  const LT={CONTINUOUS:[],HIDDEN:[.25,-.125],DASHED:[.5,-.25],CENTER:[1.25,-.25,.25,-.25],DASHED2:[.25,-.125],DASHED3:[.125,-.0625]};
+  const lts=[...new Set(['CONTINUOUS',...lays.map(l=>l[2])])];
+  p(0,'SECTION');p(2,'TABLES');p(0,'TABLE');p(2,'LTYPE');p(70,lts.length);
+  for(const n of lts){const e=LT[n];p(0,'LTYPE');p(2,n);p(70,0);p(3,n==='CONTINUOUS'?'Solid line':n);p(72,65);p(73,e.length);p(40,e.reduce((s,v)=>s+Math.abs(v),0));for(const v of e)p(49,v);}
+  p(0,'ENDTAB');p(0,'TABLE');p(2,'LAYER');p(70,lays.length+2);
+  for(const[n,c,lt]of[['0',7,'CONTINUOUS'],['AREA',2,'CONTINUOUS'],...lays]){p(0,'LAYER');p(2,n);p(70,0);p(62,c);p(6,lt);}
   p(0,'ENDTAB');p(0,'ENDSEC');p(0,'SECTION');p(2,'ENTITIES');
-  const poly=(lay,pts,closed)=>{p(0,'POLYLINE');p(8,lay);p(66,1);p(70,closed?1:0);p(10,0);p(20,0);p(30,0);
+  const poly=(lay,pts,closed)=>{p(0,'POLYLINE');p(8,lay);p(66,1);p(70,(closed?1:0)+128);p(10,0);p(20,0);p(30,0);
     for(const[x,y]of pts){p(0,'VERTEX');p(8,lay);p(10,x.toFixed(4));p(20,y.toFixed(4));p(30,0);}p(0,'SEQEND');p(8,lay);};
-  for(const k of['CURB','BLDG'])for(const f of drawing.layers[k])poly(k,f.pts,f.closed);
+  for(const f of drawing.feats)poly(f.layer,f.pts,f.closed);
   const a=drawing.area,toXY=q=>{const[E,N]=llToSurvey(q[0],q[1]);return drawing.crs==='local'?[E-drawing.origin[0],N-drawing.origin[1]]:[E,N];};
   poly('AREA',[[a.s,a.w],[a.s,a.e],[a.n,a.e],[a.n,a.w]].map(toXY),true);
   p(0,'ENDSEC');p(0,'EOF');
   const blob=new Blob([o.join('\r\n')+'\r\n'],{type:'application/dxf'}),u=URL.createObjectURL(blob),el=document.createElement('a');
   el.href=u;el.download=`cad-auto-${new Date().toISOString().slice(0,10)}.dxf`;document.body.appendChild(el);el.click();el.remove();setTimeout(()=>URL.revokeObjectURL(u),1000);
-  log(`Exported DXF (${drawing.layers.CURB.length} curb, ${drawing.layers.BLDG.length} bldg)`,'ok');}
+  log(`Exported DXF (${drawing.feats.length} lines on ${lays.length} city layers)`,'ok');}
 
 /* ---------- view switching / wiring ---------- */
-function setView(v){view=v;$('stage').classList.toggle('cad',v==='cad');$('viewMapBtn').classList.toggle('on',v==='map');$('viewCadBtn').classList.toggle('on',v==='cad');
+function setView(v){view=v;renderLegend();$('stage').classList.toggle('cad',v==='cad');$('viewMapBtn').classList.toggle('on',v==='map');$('viewCadBtn').classList.toggle('on',v==='cad');
   $('selTool').hidden=$('viewSelTool').hidden=v!=='map';
   if(v==='cad'){setSelecting(false);resize();if(needFit)fitCad();}else{map?.invalidateSize();hudMap();}}
 $('viewMapBtn').onclick=()=>setView('map');
@@ -631,12 +802,15 @@ $('viewSelTool').onclick=()=>{if(map){setSelecting(false);setArea(map.getBounds(
 $('draftBtn').onclick=draft;
 $('dxfBtn').onclick=exportDXF;
 $('clearBtn').onclick=()=>{drawing=null;renderOverlay();updateDrawInfo();drawCad();log('Cleared drawing');};
-for(const k of['curb','bldg']){
-  const src=$(k+'Src'),url=$(k+'Url'),f=$(k+'UrlF'),tf=$('traceF');
-  const sync=()=>{f.hidden=src.value!=='arcgis';if(k==='curb')tf.hidden=src.value!=='aerial';};
-  src.value=LS.get(k+'Src',k==='curb'?'aerial':'osm');if(src.selectedIndex<0)src.value='osm';sync();
-  src.onchange=()=>{sync();LS.set(k+'Src',src.value);};
-  url.onchange=()=>LS.set(k+'Url',url.value.trim());}
+loadRows();renderRows();
+$('lyrList').addEventListener('change',e=>{const f=e.target.dataset.f,r=rows[e.target.dataset.i];if(!f||!r)return;
+  if(f==='on')r.on=e.target.checked;else r[f]=e.target.value.trim();
+  if(f==='code'&&r.custom)r.name=SP_LINES[r.code][0].replace(/ - .*/,'');
+  saveRows();if(f==='src'||f==='code'){renderRows(r.k);$('lyrList').querySelector(`[data-f="${f}"][data-i="${rows.indexOf(r)}"]`)?.focus();}});
+$('lyrList').addEventListener('click',e=>{if(e.target.dataset.f!=='del')return;rows.splice(+e.target.dataset.i,1);saveRows();renderRows();renderOverlay();});
+$('addLyr').onclick=()=>{const k='c'+Date.now().toString(36);rows.push({k,name:'Miscellaneous Line',col:['#ffb3b3','#b3ffd9','#ffd9b3','#b3d1ff'][rows.length%4],code:'MISCL',src:'arcgis',url:'',on:true,custom:true});saveRows();renderRows(k);
+  const el=$('lyrList').lastElementChild;el.scrollIntoView({block:'nearest'});el.querySelector('[data-f=url]').focus();};
+$('traceFix').checked=LS.get('traceFix','1')==='1';$('traceFix').onchange=()=>LS.set('traceFix',$('traceFix').checked?'1':'0');
 $('traceTol').value=LS.get('traceTol','1');$('traceTolV').textContent=(+$('traceTol').value).toFixed(1);
 $('traceTol').oninput=()=>{$('traceTolV').textContent=(+$('traceTol').value).toFixed(1);LS.set('traceTol',$('traceTol').value);};
 $('traceMax').value=LS.get('traceMax','45');$('traceMax').onchange=()=>LS.set('traceMax',$('traceMax').value);
