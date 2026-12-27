@@ -11,8 +11,8 @@ of Saint Paul CAD layers**, then shows it in the CAD view and exports a DXF.
    instead. Press `Esc` to cancel.
 3. In the side panel, tick the [layers](#city-of-saint-paul-layers) to draft.
    Click a row to choose where it comes from and which city code it goes on:
-   - **Auto-trace from aerial image** (curbs, sidewalk edges and
-     driveway edges): CAD Auto reads
+   - **Auto-trace from aerial image** (curbs, sidewalk edges,
+     driveways, alleys, parking lots and private walks): CAD Auto reads
      the aerial photo itself and traces the lines. See below.
    - **Ramsey County GIS**: the county's own street centerlines, building
      footprints, canopies and railroads. Falls back to OpenStreetMap outside the
@@ -42,7 +42,10 @@ code kit (`StPaul_Civil3D_CodeList_2026.xlsx`), the same list as FBK Checker.
 |-----|------|-----------|----------------|
 | Curb | RBCB | `V-ROAD-CURB-BOC` | auto-trace |
 | Sidewalk edges | RWLK | `V-SWLK` | auto-trace, both edges |
-| Driveway edges (off by default) | RDRA | `V-DRIV-ASPH` | auto-trace |
+| Driveway edges | RDRA | `V-DRIV-ASPH` | auto-trace |
+| Alley edges | RBIT | `V-ROAD-ASPH-EDGE` | auto-trace |
+| Parking lots, paved areas | RBIT | `V-ROAD-ASPH-EDGE` | auto-trace |
+| Private walks, steps, patios | RWLK | `V-SWLK` | auto-trace |
 | Road centerline | RBCL | `V-ROAD-CNTR` | Ramsey County GIS |
 | Sidewalk centerline (off by default) | RWCL | `V-ROAD-EGSW` | OpenStreetMap |
 | Buildings | BLD | `V-BLDG-OTLN` | Ramsey County GIS |
@@ -88,8 +91,19 @@ How the curbs and sidewalks are found:
    width measured in the photo. Streets without a sidewalk get none.
 6. At intersections the two curbs are joined with a corner arc fitted to the
    photo.
-7. If **Driveway edges** is on, paved gaps 8–32 ft wide in the boulevard give
-   two straight edges from the curb to the sidewalk.
+7. A [surface model](../models/README.md) reads the photo and marks street, other
+   pavement, buildings, trees and grass. It places the corner arcs, throws out
+   curbs and sidewalks that lie on grass or woods, and finds the remaining pavement.
+8. That pavement is outlined and sorted by width: private walks, driveways,
+   alleys (long and street-colored) and parking lots. Sides are straightened and
+   squared to the street. Edges hidden by trees or too ragged to trust are left
+   out, so these outlines have gaps.
+
+The surface model is a 50 MB download, normally once per browser. It uses the
+graphics card when the browser allows it, otherwise the processor, where a
+660 ft box takes about 20 seconds or more and a bigger one up to four times that.
+If it can't load, curbs, sidewalks and driveway aprons are still traced from color,
+and the log says so.
 
 Settings:
 
@@ -97,16 +111,20 @@ Settings:
   the street; lower it if it lands out in the boulevard.
 - **Max curb offset from centerline**: 45 ft by default. Raise it for wide
   arterials, lower it to stop the trace leaking into lots.
-- **Show detected pavement**: tints the street-colored area.
+- **Use the surface model**: untick for a faster trace of curbs, sidewalks and
+  driveway aprons only.
+- **Show detected pavement**: tints everything read as pavement.
 
 It produces a draft, not survey-grade linework. Review it against the aerial.
 Check these by hand:
 
 - **Downtown**: where buildings and their shadows hide the curb, the street is
   skipped and the log says how many.
-- **Parking lots, park roads and frontage roads**: often wrong or incomplete.
+- **Parking lots, alleys, park roads and frontage roads**: often incomplete, and
+  curbs along park roads can be wrong.
+- **Sports fields, pools and tracks**: may get stray pavement lines.
 - **Corner arcs**, and streets paved right up to the buildings.
-- **Driveways**: some are missed, mostly narrow or shaded ones.
+- **Driveways**: some are missed, mostly shaded ones or those under trees.
 
 ## Aerial sources
 
