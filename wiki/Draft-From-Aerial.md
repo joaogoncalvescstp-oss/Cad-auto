@@ -94,10 +94,17 @@ How the curbs and sidewalks are found:
 7. A [surface model](../models/README.md) reads the photo and marks street, other
    pavement, buildings, trees and grass. It places the corner arcs, throws out
    curbs and sidewalks that lie on grass or woods, and finds the remaining pavement.
-8. That pavement is outlined and sorted by width: private walks, driveways,
-   alleys (long and street-colored) and parking lots. Sides are straightened and
-   squared to the street. Edges hidden by trees or too ragged to trust are left
-   out, so these outlines have gaps.
+8. **Alleys** are found as straight strips along or square to the nearby streets.
+   Both edges are fitted and drawn unbroken past garage slabs and trees, up to the
+   street or the next alley, with the mouths left open. Curved lanes are outlined
+   instead.
+9. **Parking lots** (paved areas over about 28 ft wide) are drafted as one outline
+   each, left open where they meet a street, alley, sidewalk, driveway or building.
+   Ramsey County building footprints keep flat roofs from being read as pavement.
+   Bites from tree crowns are filled, so an edge under trees is an estimate.
+10. What is left is outlined as driveways and private walks, straightened and
+    squared to the street. Edges hidden by trees or too ragged to trust are left
+    out, so these have gaps.
 
 The surface model is a 50 MB download, normally once per browser. It uses the
 graphics card when the browser allows it, otherwise the processor, where a
@@ -120,8 +127,9 @@ Check these by hand:
 
 - **Downtown**: where buildings and their shadows hide the curb, the street is
   skipped and the log says how many.
-- **Parking lots, alleys, park roads and frontage roads**: often incomplete, and
-  curbs along park roads can be wrong.
+- **Alley and lot edges under trees**: carried through as an estimate.
+- **Park roads and frontage roads**: often incomplete, and their curbs can be wrong.
+- **Lots along busy streets or cut up by islands**: an edge may be missing or cut a corner.
 - **Sports fields, pools and tracks**: may get stray pavement lines.
 - **Corner arcs**, and streets paved right up to the buildings.
 - **Driveways**: some are missed, mostly shaded ones or those under trees.

@@ -46,6 +46,7 @@ In order; after the last one, wrap back to the top.
 | 5 | 🛰️ SATELLITE | City of Saint Paul 2026 CAD layers: 14 layer rows (curb, driveway, centerline, walk, buildings, canopies, rails, fence, wall, …) + any city line code from GIS; curb trace holds the line past driveways and shadows; DXF on city layers with colors/linetypes |
 | 6 | 🌌 GALAXY | curbs and sidewalk edges traced street by street from the photo (tuned on real Saint Paul aerials); streets, buildings, canopies, railroads from Ramsey County GIS with OSM fallback |
 | 7 | 🌠 SHOOTING STAR | surface model reads the aerial (street, paved, building, tree, grass): new private walk, driveway, alley and parking lot lines, better corners, false curbs in grass or woods dropped |
+| 8 | 👽 ALIEN | alleys drawn as two unbroken straight edges to the street with clean T and L junctions; parking lots drafted as one outline each, using county building footprints |
 
 ## Project layout
 

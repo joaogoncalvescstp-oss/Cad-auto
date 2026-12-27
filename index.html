@@ -113,7 +113,7 @@ canvas{position:absolute;inset:0;display:none;width:100%;height:100%;touch-actio
     <button class="btn ghost" id="fitBtn" title="Zoom to the drafted linework">⊡ Fit</button>
     <button class="btn ghost" id="clearBtn" disabled title="Delete all drafted linework">✕ Clear</button>
     <button class="btn gold" id="dxfBtn" disabled title="Download the drafted linework as a DXF on the City of Saint Paul CAD layers">↓ Export DXF</button>
-    <span id="spaceBadge" title="version" onclick="spinBadge()">🌠 SHOOTING STAR</span>
+    <span id="spaceBadge" title="version" onclick="spinBadge()">👽 ALIEN</span>
   </div>
 
   <div class="main">
@@ -195,7 +195,7 @@ const cv = $('cv'), ctx = cv.getContext('2d');
 
 // VERSION MARKER — bumped on every push so you can confirm the page isn't cached.
 // If the badge matches what Claude said it pushed, you have the latest build.
-const VERSION={emoji:'🌠',name:'SHOOTING STAR',build:7};
+const VERSION={emoji:'👽',name:'ALIEN',build:8};
 function showVersion(){const b=$('spaceBadge');b.textContent=`${VERSION.emoji} ${VERSION.name}`;b.title=`Build ${VERSION.build} · ${VERSION.name} — if this matches what Claude pushed, you're on the latest (no cache)`;}
 function spinBadge(){const b=$('spaceBadge');b.style.transform='rotate(360deg)';setTimeout(()=>{b.style.transform='rotate(0deg)';},200);}
 
@@ -776,20 +776,88 @@ function draftLine(p,tol,axis,ft){
 
 /* Keep what a drafter would: long straight sides, one short side joining two of them, and true curves (short
    sides all turning the same way). Zigzags, where the edge is lost in branches or shade, are left out. */
-function tidyLine(d,long){
+function tidyLine(d,long,loose){
   const n=d.length-1,len=[],an=[],keep=[];if(n<1)return[];
   for(let i=0;i<n;i++){const x=d[i+1][0]-d[i][0],y=d[i+1][1]-d[i][1];len.push(Math.hypot(x,y));an.push(Math.atan2(y,x));keep.push(len[i]>=long);}
   const turn=i=>{let t=an[i+1]-an[i];return t-Math.round(t/(2*Math.PI))*2*Math.PI;},strong=keep.slice();
   for(let i=0;i<n;){if(strong[i]){i++;continue;}let j=i;while(j<n&&!strong[j])j++;
     if(i>0&&j<n){let one=true,sum=0;for(let k=i-1;k<j;k++){const t=turn(k);sum+=t;if(Math.abs(t)>1.05||t*turn(i-1)<0)one=false;}
-      if((j-i===1&&Math.abs(sum)<2)||(one&&Math.abs(sum)<3.3))for(let k=i;k<j;k++)keep[k]=true;}
+      if((j-i===1&&Math.abs(sum)<2)||(one&&Math.abs(sum)<3.3)||(loose&&j-i<=3))for(let k=i;k<j;k++)keep[k]=true;}
     i=j;}
   const out=[];for(let i=0;i<n;){if(!keep[i]){i++;continue;}let j=i;while(j<n&&keep[j])j++;out.push(d.slice(i,j+1));i=j;}
   return out;}
 
+/* Alleys: straight strips the model reads as road, away from the mapped streets. Lines are tried along the
+   directions of the streets around (and square to them); each hit gets two fitted edges that run on past
+   garage slabs and trees, and end at the street or the next alley. Works on the 1 ft grid of pavedEdges. */
+function findAlleys(g){
+  const{w,h,ft,R,F,B,tree,street,wide,dirs}=g,N=w*h,at=(m,x,y)=>{x=Math.round(x);y=Math.round(y);return x<0||y<0||x>=w||y>=h?-1:m[y*w+x];};
+  const ev=new Float32Array(N);for(let i=0;i<N;i++)ev[i]=street[i]?0:Math.min(1,R[i]+.35*(F[i]-R[i]));
+  const c=boxBlur(ev,w,h,Math.max(1,Math.round(3.5*ft))),used=new Uint8Array(N),cx=w/2,cy=h/2,D=Math.hypot(w,h)/2;
+  // best stretches of one line: pavement counts for it, lawn and roofs against, tree crowns hardly either way
+  const runs=(an,ro,step,mask)=>{const ux=Math.cos(an),uy=Math.sin(an),ox=cx-uy*ro,oy=cy+ux*ro,out=[];let s=0,a=0,best=0,b=0,bad=0;
+    const flush=()=>{if(best>9*4/2)out.push({an,ro,a,b,s:best});s=0;best=0;bad=0;};
+    for(let t=-D;t<=D;t+=step){const x=Math.round(ox+ux*t),y=Math.round(oy+uy*t);
+      if(x<0||y<0||x>=w||y>=h||street[y*w+x]||(mask&&used[y*w+x])){if(best)flush();s=0;continue;}
+      const i=y*w+x,v=(c[i]>.45?Math.min(1,c[i]*1.2):B[i]?-2:tree[i]?-.12:c[i]*1.6-1.1)*step/(2*ft);
+      if(s<=0){s=0;a=t;best=0;}s+=v;if(s>best){best=s;b=t;}else if(best-s>14)flush();}
+    if(best)flush();return out;};
+  const cand=[];for(const d of dirs)for(let k=-2;k<=2;k++){const an=d+k*Math.PI/180;for(let ro=-D;ro<=D;ro+=2.5*ft)for(const r of runs(an,ro,4*ft,false))if(r.b-r.a>=60*ft)cand.push(r);}
+  cand.sort((p,q)=>q.s-p.s);
+  const res=[];
+  for(const k of cand){if(res.length>150)break;
+    let r=runs(k.an,k.ro,4*ft,true).sort((p,q)=>q.s-p.s)[0];if(!r||r.b-r.a<60*ft||r.s<.75*k.s&&r.b-r.a<90*ft)continue;
+    let A={an:r.an,ox:cx-Math.sin(r.an)*r.ro,oy:cy+Math.cos(r.an)*r.ro,a:r.a,b:r.b};
+    // edges: where the pavement stops, 4–15 ft off the line; garage slabs give no reading. Fitted twice, recentered between
+    let ok=true,e=null;
+    for(let it=0;it<2&&ok;it++){const ux=Math.cos(A.an),uy=Math.sin(A.an),n=Math.floor((A.b-A.a)/(2*ft));e=[];
+      for(const sg of[-1,1]){const obs=[],soft=[];
+        for(let i=0;i<=n;i++){const t=A.a+i*2*ft,x=A.ox+ux*t,y=A.oy+uy*t;if(!(at(c,x,y)>.4))continue;let hit=0,hr=0;
+          for(let d=2;d<=16;d+=.5){const X=x-uy*sg*d*ft,Y=y+ux*sg*d*ft,f=at(F,X,Y);if(f<0||at(street,X,Y)>0)break;if(!hr&&at(R,X,Y)<.4)hr=d;if(f<.5||at(B,X,Y)>0){if(!(at(tree,X,Y)>0))hit=d;break;}}
+          if(hit>=3)obs.push([t,hit]);if(hr>=3)soft.push([t,hr]);}
+        const use=obs.length>=Math.max(8,n*.14)?obs:obs.concat(soft);if(use.length<8){ok=false;break;}
+        const v=use.map(o=>o[1]).sort((p,q)=>p-q),m0=v[Math.floor(v.length*.4)],mt=(A.a+A.b)/2;let a=m0,b=0;
+        for(let z=0;z<10;z++){let sw=0,sx=0,sy=0,xx=0,xy=0;const W=use.map(([t,d])=>1/(1+((d-a-b*(t-mt))/1.3)**4));use.forEach(([t,d],i)=>{sw+=W[i];sx+=W[i]*(t-mt);sy+=W[i]*d;});const mx=sx/sw,my=sy/sw;
+          use.forEach(([t,d],i)=>{xx+=W[i]*(t-mt-mx)**2;xy+=W[i]*(t-mt-mx)*(d-my);});b=Math.max(-.04,Math.min(.04,xy/(xx+use.length*(40*ft)**2)));a=my-b*mx;}
+        e.push({a,b,hard:obs.length/n,mt});}
+      if(!ok)break;
+      const mid=(e[1].a-e[0].a)/2,sl=(e[1].b-e[0].b)/2;A={...A,ox:A.ox-uy*mid*ft+0,oy:A.oy+ux*mid*ft};
+      const mt=(A.a+A.b)/2,px=A.ox+ux*mt,py=A.oy+uy*mt,na=A.an+Math.atan(sl*ft);A.an=na;A.ox=px-Math.cos(na)*mt;A.oy=py-Math.sin(na)*mt;
+      A.w=e[0].a+e[1].a;A.hard=(e[0].hard+e[1].hard)/2;}
+    if(!ok||A.w<8.5||A.w>25)continue;
+    // a lane inside a parking lot has pavement on both sides
+    const ux=Math.cos(A.an),uy=Math.sin(A.an);let lot=0,road=0,n=0;for(let t=A.a;t<=A.b;t+=3*ft){const x=A.ox+ux*t,y=A.oy+uy*t;n++;lot+=at(wide,x,y)>0;road+=at(R,x,y)>.5;}
+    const L=(A.b-A.a)/ft,long=L>240&&road/n>.75;if((lot/n>.45||A.hard<.12)&&!long||road/n<.3)continue;
+    A.hw=A.w/2*ft;res.push(A);
+    for(let t=A.a-6*ft;t<=A.b+6*ft;t+=.7)for(let d=-A.hw-7*ft;d<=A.hw+7*ft;d+=.7){const x=Math.round(A.ox+ux*t-uy*d),y=Math.round(A.oy+uy*t+ux*d);if(x>=0&&y>=0&&x<w&&y<h)used[y*w+x]=1;}}
+  // pieces of one alley on both sides of a gap become one
+  const P=(A,t,d=0)=>[A.ox+Math.cos(A.an)*t-Math.sin(A.an)*d,A.oy+Math.sin(A.an)*t+Math.cos(A.an)*d],loc=(A,p)=>{const x=p[0]-A.ox,y=p[1]-A.oy,u=Math.cos(A.an),v=Math.sin(A.an);return[x*u+y*v,-x*v+y*u];};
+  for(let go=true;go;){go=false;for(let i=0;i<res.length&&!go;i++)for(let j=0;j<res.length&&!go;j++){if(i===j)continue;const A=res[i],C=res[j];if(A.b-A.a<C.b-C.a)continue;
+      const[t0,d0]=loc(A,P(C,C.a)),[t1,d1]=loc(A,P(C,C.b));if(Math.abs(d0)>5*ft||Math.abs(d1)>5*ft)continue;const lo=Math.min(t0,t1),hi=Math.max(t0,t1),gap=Math.max(lo-A.b,A.a-hi);if(gap>90*ft)continue;
+      let block=false;for(let t=lo>A.b?A.b:hi;t<(lo>A.b?lo:A.a);t+=ft){const[x,y]=P(A,t);if(at(street,x,y)>0||at(B,x,y)>0)block=true;}if(block)continue;
+      const la=A.b-A.a,lc=C.b-C.a;A.hw=(A.hw*la+C.hw*lc)/(la+lc);A.a=Math.min(A.a,lo);A.b=Math.max(A.b,hi);res.splice(j,1);go=true;}}
+  // straight pieces that bend from one to the next are a curved path, not an alley: leave it to the outline
+  const bent=new Set();for(const A of res)for(const C of res){if(A===C)continue;const t=Math.abs(Math.sin(A.an-C.an));if(t<.035||t>.35)continue;
+    for(const p of[P(A,A.a),P(A,A.b)])for(const q of[P(C,C.a),P(C,C.b)])if(Math.hypot(p[0]-q[0],p[1]-q[1])<45*ft){bent.add(A);bent.add(C);}}
+  for(const A of bent)res.splice(res.indexOf(A),1);
+  // run each end on to the street or alley it meets
+  for(const A of res){A.end=[0,0];for(const e of[0,1]){const sg=e?1:-1,t0=e?A.b:A.a;let hit=null,lawn=0;
+      for(let d=-12*ft;d<=130*ft;d+=.5){const t=t0+sg*d,[x,y]=P(A,t);if(x<3*ft||y<3*ft||x>w-1-3*ft||y>h-1-3*ft){hit=t;A.end[e]=3;break;}
+        if(d>2&&at(B,x,y)>0)break;if(d>0&&!(at(tree,x,y)>0)&&at(F,x,y)<.35)lawn+=.5;if(d>48*ft&&lawn>.2*d)break;const s=at(street,x,y);if(s>0){hit=t;A.end[e]=1;break;}
+        const C=res.find(C=>{if(C===A||Math.abs(Math.sin(C.an-A.an))<.35)return false;const[u,v]=loc(C,[x,y]);return u>C.a-30*ft&&u<C.b+30*ft&&Math.abs(v)<C.hw;});
+        if(C){const u=loc(C,[x,y])[0],through=u>C.a+18*ft&&u<C.b-18*ft;hit=t+sg*(through?C.hw:2*C.hw)/Math.abs(Math.sin(C.an-A.an));A.end[e]=2;break;}}
+      if(hit!=null)A[e?'nb':'na']=hit;}}
+  for(const A of res){A.a=A.na??A.a;A.b=A.nb??A.b;}
+  const keep=res.filter(A=>{const L=(A.b-A.a)/ft,m=A.end.filter(Boolean).length;return L>=(m===2?70:m?110:170);});
+  const mask=new Uint8Array(N);for(const A of keep)for(let t=A.a;t<=A.b;t+=.6)for(let d=-A.hw;d<=A.hw;d+=.6){const[x,y]=P(A,t,d).map(Math.round);if(x>=0&&y>=0&&x<w&&y<h)mask[y*w+x]=1;}
+  // edges, cut where they would cross the mouth of another alley or run out into the street
+  const lines=[];for(const A of keep)for(const sg of[-1,1]){let cur=null;for(let t=A.a;t<=A.b+.25;t+=.5){const p=P(A,t,sg*A.hw),out=p[0]<2||p[1]<2||p[0]>w-3||p[1]>h-3||at(street,p[0],p[1])>0||keep.some(C=>{if(C===A)return false;const[u,v]=loc(C,p);return u>C.a+.6&&u<C.b-.6&&Math.abs(v)<C.hw-.6;});
+      if(out){if(cur)lines.push(cur);cur=null;}else if(cur)cur[1]=p;else cur=[p,p];}if(cur)lines.push(cur);}
+  return{keep,mask,lines:lines.filter(l=>polyLen(l)>=6*ft)};}
+
 /* Everything paved that isn't the street or the public sidewalk: outlines sorted by width into
    lots (over about 33 ft), alleys (long and street-colored), driveways and private walks. */
-function pavedEdges(img,sf,legs,S,lab,dist,curb,walk,ftPx){
+function pavedEdges(img,sf,legs,S,lab,dist,curb,walk,ftPx,bld){
   const q=Math.max(1,Math.floor(ftPx+.01)),w=Math.floor(img.W/q),h=Math.floor(img.H/q),N=w*h,ft=ftPx/q,c=v=>Math.max(1,Math.round(v*ft)),mid=(q-1)/2;
   const F=new Float32Array(N),R=new Float32Array(N),B=new Uint8Array(N),M=new Uint8Array(N),street=new Uint8Array(N),wall=new Uint8Array(N),near=new Uint8Array(N);
   const put=(m,lines)=>{for(const l of lines)for(let i=0;i+1<l.length;i++){const n=Math.ceil(Math.hypot(l[i+1][0]-l[i][0],l[i+1][1]-l[i][1])/q*2)+1;for(let k=0;k<=n;k++){const x=Math.round((l[i][0]+(l[i+1][0]-l[i][0])*k/n-mid)/q),y=Math.round((l[i][1]+(l[i+1][1]-l[i][1])*k/n-mid)/q);if(x>=0&&y>=0&&x<w&&y<h)m[y*w+x]=1;}}};
@@ -797,30 +865,64 @@ function pavedEdges(img,sf,legs,S,lab,dist,curb,walk,ftPx){
   const nodes=legs.flatMap(L=>[L.k0&&[L.x[0],L.y[0]],L.k1&&[L.x[L.n-1],L.y[L.n-1]]].filter(Boolean)),st=[];
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x,X=x*q+mid,Y=y*q+mid,p=Math.round(Y)*img.W+Math.round(X),l=lab[p];R[i]=sf(0,X,Y);F[i]=R[i]+sf(1,X,Y);B[i]=sf(2,X,Y)>.5?1:0;
     if(l<0)continue;const L=legs[S.leg[l]],s=(Y-S.y[l])*S.tx[l]-(X-S.x[l])*S.ty[l]>0?1:0;if(L.blind){street[i]=2;continue;}if(dist[p]<=L.curb[s][S.at[l]]+.7*ftPx){street[i]=1;st.push(i);}}
+  // mapped building footprints: flat roofs look like pavement
+  if(bld?.length){const c0=document.createElement('canvas');c0.width=w;c0.height=h;const g=c0.getContext('2d',{willReadFrequently:true});for(const f of bld){g.beginPath();f.pts.forEach((p,i)=>{const[x,y]=img.toPx(p[0],p[1]);i?g.lineTo(x/q,y/q):g.moveTo(x/q,y/q);});g.fill();}
+    const d=g.getImageData(0,0,w,h).data;for(let i=0;i<N;i++)if(d[i*4+3]>127)B[i]=1;}
   // the bits of street inside the corner arcs
   const byNode=i=>{const X=(i%w)*q,Y=((i/w)|0)*q;return nodes.some(n=>Math.hypot(n[0]-X,n[1]-Y)<75*ftPx);};
   while(st.length){const i=st.pop(),x=i%w,y=(i/w)|0;if(wall[i])continue;for(const j of[x>0?i-1:-1,x<w-1?i+1:-1,y>0?i-w:-1,y<h-1?i+w:-1])if(j>=0&&!street[j]&&F[j]>.4&&byNode(j)){street[j]=1;st.push(j);}}
+  // bare dirt is much browner than the street and isn't pavement
+  const tree=new Uint8Array(N),dirt=new Float32Array(N),rb=(x,y)=>{const p=(Math.min(img.H-1,y*q)*img.W+Math.min(img.W-1,x*q))*4;return img.data[p]-img.data[p+2];};
+  let ref=[];for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;tree[i]=sf(3,x*q+mid,y*q+mid)>.45?1:0;dirt[i]=rb(x,y);if(street[i]===1&&i%7===0)ref.push(dirt[i]);}
+  const nt=morph(tree,w,h,c(2),true),db=boxBlur(dirt,w,h,c(1.5)),brown=(ref.length?median(ref):0)+24,db4=boxBlur(dirt,w,h,c(4));
+  const comps=(m,f)=>{const seen=new Uint8Array(N);for(let i=0;i<N;i++){if(!m[i]||seen[i])continue;const a=[i];seen[i]=1;for(let k=0;k<a.length;k++){const j=a[k],x=j%w,y=(j/w)|0;for(const n of[x>0?j-1:-1,x<w-1?j+1:-1,y>0?j-w:-1,y<h-1?j+w:-1])if(n>=0&&m[n]&&!seen[n]){seen[n]=1;a.push(n);}}f(a);}};
+  const opened=(m,r)=>morph(morph(m,w,h,c(r),false),w,h,c(r),true);
+  // alleys first: then they bound the lots and driveways the way a street does
+  const p0=new Uint8Array(N);for(let i=0;i<N;i++)p0[i]=F[i]>.5&&!street[i]&&!B[i]?1:0;
+  const dirs=[];{const v=legs.filter(L=>!L.blind).flatMap(L=>[0,.5,1].map(t=>{const i=Math.min(L.n-1,Math.floor(L.n*t));return{a:Math.atan2(L.ty[i],L.tx[i]),n:L.n};}));for(const{a,n}of v.sort((p,q)=>q.n-p.n))for(const b of[a,a+Math.PI/2])if(!dirs.some(d=>Math.abs(Math.sin(d-b))<.05))dirs.push(b);dirs.length=Math.min(dirs.length,16);}
+  const AL=findAlleys({w,h,ft,R,F,B,tree,street,wide:opened(p0,17),dirs});
+  for(let i=0;i<N;i++)if(AL.mask[i]&&!street[i])street[i]=3;
+  put(near,AL.lines.map(l=>l.map(([x,y])=>[x*q+mid,y*q+mid])));
   for(let i=0;i<N;i++)M[i]=F[i]>.5&&!street[i]?1:0;
   let m=morph(morph(M,w,h,c(1),true),w,h,c(1),false);for(let i=0;i<N;i++)if(street[i]||B[i])m[i]=0;
   m=fillHoles(m,w,h,Math.round(260*ft*ft));for(let i=0;i<N;i++)if(street[i]||B[i])m[i]=0;
-  m=morph(morph(m,w,h,c(1),false),w,h,c(1),true);
-  const comps=(m,f)=>{const seen=new Uint8Array(N);for(let i=0;i<N;i++){if(!m[i]||seen[i])continue;const a=[i];seen[i]=1;for(let k=0;k<a.length;k++){const j=a[k],x=j%w,y=(j/w)|0;for(const n of[x>0?j-1:-1,x<w-1?j+1:-1,y>0?j-w:-1,y<h-1?j+w:-1])if(n>=0&&m[n]&&!seen[n]){seen[n]=1;a.push(n);}}f(a);}};
+  m=opened(m,1);
   comps(m,a=>{if(a.length<130*ft*ft)for(const j of a)m[j]=0;});
-  const open=r=>morph(morph(m,w,h,c(r),false),w,h,c(r),true),wide=open(3),lot=open(16),al=new Uint8Array(N);
+  // lots: the open paved areas, grown back into their own corners, with bites from tree crowns filled
+  const hard=new Uint8Array(N);
+  {let core=new Uint8Array(N);for(let i=0;i<N;i++)core[i]=db4[i]>brown+8?1:0;core=opened(core,9);const st2=[];for(let i=0;i<N;i++)if(core[i])st2.push(i);   // a red car is not a dirt field
+    while(st2.length){const j=st2.pop(),x=j%w,y=(j/w)|0;for(const n of[x>0?j-1:-1,x<w-1?j+1:-1,y>0?j-w:-1,y<h-1?j+w:-1])if(n>=0&&!core[n]&&db4[n]>brown){core[n]=1;st2.push(n);}}
+    for(let i=0;i<N;i++)hard[i]=m[i]&&!core[i]?1:0;}
+  let lot=opened(hard,14);comps(lot,a=>{if(a.length<1800*ft*ft)for(const j of a)lot[j]=0;});
+  {const r=morph(lot,w,h,c(16),true);for(let i=0;i<N;i++)lot[i]=r[i]&&hard[i]?1:0;lot=opened(lot,4);
+    const cl=morph(morph(lot,w,h,c(11),true),w,h,c(11),false);for(let i=0;i<N;i++)if(!lot[i]&&cl[i]&&!street[i]&&!B[i]&&(tree[i]||F[i]>.3))lot[i]=1;
+    lot=fillHoles(lot,w,h,Math.round(220*ft*ft));for(let i=0;i<N;i++)if(street[i]||B[i])lot[i]=0;lot=opened(lot,3);comps(lot,a=>{if(a.length<1800*ft*ft)for(const j of a)lot[j]=0;});}
+  const wide=opened(m,3),al=new Uint8Array(N);
   for(let i=0;i<N;i++)if(wide[i]&&!lot[i]&&R[i]>.5)al[i]=1;
   comps(al,a=>{let x0=w,x1=0,y0=h,y1=0;for(const j of a){const x=j%w,y=(j/w)|0;x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}const long=Math.hypot(x1-x0,y1-y0);if(long<120*ft||a.length/long>32*ft)for(const j of a)al[j]=0;});
-  const gl=morph(lot,w,h,c(2),true),ga=morph(al,w,h,c(2.5),true),gw=morph(wide,w,h,c(1.5),true),nb=morph(near,w,h,c(3),true),bb=morph(B,w,h,c(2.5),true);
+  const bound=new Uint8Array(N);for(let i=0;i<N;i++)bound[i]=street[i]===1||street[i]===3?1:0;
+  const gl=morph(lot,w,h,c(2),true),ga=morph(al,w,h,c(2.5),true),gw=morph(wide,w,h,c(1.5),true),bs=morph(bound,w,h,c(2.5),true),bb=morph(B,w,h,c(2.5),true);
+  const nw=near.slice();{const n2=morph(near,w,h,c(3),true);for(let i=0;i<N;i++)near[i]=n2[i];}const nb=near;
   const f=new Float32Array(N);for(let i=0;i<N;i++)f[i]=m[i]?Math.max(F[i],.55):Math.min(F[i],.45);
   const axis=(x,y)=>{const X=Math.round(x*q),Y=Math.round(y*q);if(X<0||Y<0||X>=img.W||Y>=img.H)return null;const l=lab[Y*img.W+X];return l<0?null:Math.atan2(S.ty[l],S.tx[l]);};
-  // edges hidden by tree crowns are not drawn, nor is bare dirt (much browner than the street)
-  const tree=new Uint8Array(N),dirt=new Float32Array(N),rb=(x,y)=>{const p=(Math.min(img.H-1,y*q)*img.W+Math.min(img.W-1,x*q))*4;return img.data[p]-img.data[p+2];};
-  let ref=[];for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=y*w+x;tree[i]=sf(3,x*q+mid,y*q+mid)>.45?1:0;dirt[i]=rb(x,y);if(street[i]===1&&i%7===0)ref.push(dirt[i]);}
-  const nt=morph(tree,w,h,c(2),true),db=boxBlur(dirt,w,h,c(1.5)),brown=(ref.length?median(ref):0)+24;
   const soil=(x,y)=>{const X=Math.round(x),Y=Math.round(y),r=c(4);let t=0,k=0;for(let v=-r;v<=r;v+=2)for(let u=-r;u<=r;u+=2){const a=X+u,b=Y+v;if(a<0||b<0||a>=w||b>=h||!m[b*w+a])continue;k++;t+=db[b*w+a];}return k>0&&t/k>brown;};
   const out={alley:[],drive:[],lot:[],pwalk:[]},K=['pwalk','drive','alley','lot'],min={alley:30,drive:14,lot:25,pwalk:12},side={alley:14,drive:9,lot:12,pwalk:8};
+  out.alley.push(...AL.lines.map(l=>l.map(([x,y])=>[x*q+mid,y*q+mid])));
+  const mouth=new Uint8Array(N);for(let i=0;i<N;i++)mouth[i]=m[i]&&!lot[i]?1:0;const mo=morph(opened(mouth,3),w,h,c(3),true);
+  const lotLine=run=>{let best=[],bl=0;const full=polyLen(run);for(const tol of[1.6,2.6,4,6]){const t=tidyLine(draftLine(run,tol*ft,axis,ft),8*ft,true),l=t.reduce((s,e)=>s+polyLen(e),0);if(l>bl*1.08){best=t;bl=l;}if(l>.88*full)break;}return best;};
+  // each lot is one outline, open only where it meets a street, alley, sidewalk or building
+  {const s=new Float32Array(N);for(let i=0;i<N;i++)s[i]=lot[i];
+    for(const line of marchingSquares(boxBlur(s,w,h,c(1)),w,h,.5)){const n=line.length;if(n<20)continue;const loop=Math.hypot(line[0][0]-line[n-1][0],line[0][1]-line[n-1][1])<1.5;
+      const off=line.map(([x,y])=>{const X=Math.round(x),Y=Math.round(y),i=Math.min(h-1,Y)*w+Math.min(w-1,X);return X<c(4)||Y<c(4)||X>w-c(5)||Y>h-c(5)||nb[i]||bb[i]||bs[i]||mo[i]?1:0;});
+      let s0=loop?off.findIndex((v,i)=>v&&!off[(i+1)%n]):0;const whole=loop&&s0<0;if(s0<0)s0=0;
+      for(let i=0;i<n;){const v=off[(i+s0)%n];let j=i;while(j<n&&off[(j+s0)%n]===v)j++;
+        if(!v){const run=[];for(let k=i;k<j;k++)run.push(line[(k+s0)%n]);if(whole)run.push(line[s0]);
+          if(polyLen(run)>=22*ft)for(const e of lotLine(run))if(polyLen(e)>=18*ft){for(const[a,b]of[[0,1],[e.length-1,e.length-2]]){const L=Math.hypot(e[a][0]-e[b][0],e[a][1]-e[b][1]);if(L<6*ft)continue;const u=(e[a][0]-e[b][0])/L,v=(e[a][1]-e[b][1])/L;for(let d=0;d<=9*ft;d+=.5){const X=Math.round(e[a][0]+u*d),Y=Math.round(e[a][1]+v*d);if(X<0||Y<0||X>=w||Y>=h)break;const i=Y*w+X;if(bound[i]||B[i]||nw[i]){e[a]=[e[a][0]+u*d,e[a][1]+v*d];break;}}}   // on to the wall, alley or sidewalk it stops short of
+            out.lot.push(e.map(([x,y])=>[x*q+mid,y*q+mid]));}}
+        i=j;}}}
   for(const line of marchingSquares(boxBlur(f,w,h,1),w,h,.5)){
     const loop=line.length>3&&Math.hypot(line[0][0]-line[line.length-1][0],line[0][1]-line[line.length-1][1])<1.5;
-    const cl=line.map(([x,y])=>{const X=Math.round(x),Y=Math.round(y),i=Math.min(h-1,Y)*w+Math.min(w-1,X);if(X<c(4)||Y<c(4)||X>w-c(5)||Y>h-c(5)||nb[i]||bb[i]||nt[i]||soil(x,y))return-1;return gl[i]?3:ga[i]?2:gw[i]?1:0;});
+    const cl=line.map(([x,y])=>{const X=Math.round(x),Y=Math.round(y),i=Math.min(h-1,Y)*w+Math.min(w-1,X);if(X<c(4)||Y<c(4)||X>w-c(5)||Y>h-c(5)||nb[i]||bb[i]||bs[i]||nt[i]||gl[i]||soil(x,y))return-1;return ga[i]?2:gw[i]?1:0;});
     // majority vote over about 15 ft so one line doesn't flicker between types
     const n=cl.length,R2=c(7),sm=cl.map((v,i)=>{if(v<0)return v;const t=[0,0,0,0];for(let d=-R2;d<=R2;d++){const k=loop?(i+d+n)%n:i+d;if(k>=0&&k<n&&cl[k]>=0)t[cl[k]]++;}return t.indexOf(Math.max(...t));});
     let s0=0;if(loop){s0=sm.findIndex((v,i)=>v!==sm[(i+n-1)%n]);if(s0<0)s0=0;}const at=i=>(i+s0)%n,tot=n;
@@ -885,7 +987,7 @@ async function traceFromAerial(a,roadsP,want,say){
   while(st.length){const j=st.pop(),x=j%W,y=(j/W)|0;for(const q of[x>0?j-1:-1,x<W-1?j+1:-1,y>0?j-W:-1,y<H-1?j+W:-1])if(q>=0&&!m[q]&&ok(q)){m[q]=1;st.push(q);}}
   const r=Math.max(1,Math.round(2*ftPx));m=fillHoles(morph(morph(m,W,H,r,true),W,H,r,false),W,H,Math.round(500*ftPx*ftPx));
   const ll=l=>({pts:l.map(p=>img.toLL(p[0]+.5,p[1]+.5)),closed:false});
-  const px=sf&&want.paved?pavedEdges(img,sf,legs,S,lab,dist,curbPx,walkPx.flat(),ftPx):null;
+  const px=sf&&want.paved?pavedEdges(img,sf,legs,S,lab,dist,curbPx,walkPx.flat(),ftPx,await want.bld):null;
   const drive=px?px.drive.map(ll):legs.flatMap(L=>[0,1].flatMap(s=>L.drive[s].filter(d=>!(L.k0&&d.at<45/ST_FT)&&!(L.k1&&d.at>L.n-45/ST_FT)).map(d=>{
     const i=Math.max(0,Math.min(L.n-1,Math.round(d.at)));return[d.from,d.to].map(o=>offPt(L,s,i,o));}).filter(l=>l.every(inFrame)).map(ll)));
   if(sf)for(let y=0;y<H;y++)for(let x=0;x<W;x++)m[y*W+x]=sf(0,x,y)+sf(1,x,y)>.5?1:0;
@@ -933,7 +1035,7 @@ async function draft(){
   const osmRoads=async()=>joinLines((parts.includes(ROAD_Q)?await osmP:await fetchOSM([ROAD_Q],a)).filter(f=>ROAD_TEST.test(f.tags.highway||'')));
   // the trace starts from the county's street centerlines; OpenStreetMap outside the county or if that fails
   const roadsP=!tr.length?null:(async()=>{if(inCounty)try{const c=joinLines(await county('cl'));if(c.length)return c;}catch(e){log(`County streets: ${esc(e.message)}, using OpenStreetMap`);}return osmRoads();})();roadsP?.catch(()=>{});
-  const traceP=tr.length?traceFromAerial(a,roadsP,{paved:tr.some(r=>['drive','alley','lot','pwalk'].includes(r.k))},s=>{btn.textContent='… '+s;}):null;traceP?.catch(()=>{});
+  const traceP=tr.length?traceFromAerial(a,roadsP,{paved:tr.some(r=>['drive','alley','lot','pwalk'].includes(r.k)),bld:inCounty?county('bldg').catch(()=>[]):null},s=>{btn.textContent='… '+s;}):null;traceP?.catch(()=>{});
   const errs=new Set();
   const got=await Promise.all(act.map(async r=>{
     try{
