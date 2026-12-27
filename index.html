@@ -113,7 +113,7 @@ canvas{position:absolute;inset:0;display:none;width:100%;height:100%;touch-actio
     <button class="btn ghost" id="fitBtn" title="Zoom to the drafted linework">⊡ Fit</button>
     <button class="btn ghost" id="clearBtn" disabled title="Delete all drafted linework">✕ Clear</button>
     <button class="btn gold" id="dxfBtn" disabled title="Download the drafted linework as a DXF on the City of Saint Paul CAD layers">↓ Export DXF</button>
-    <span id="spaceBadge" title="version" onclick="spinBadge()">🛰️ SATELLITE</span>
+    <span id="spaceBadge" title="version" onclick="spinBadge()">🌌 GALAXY</span>
   </div>
 
   <div class="main">
@@ -141,7 +141,6 @@ canvas{position:absolute;inset:0;display:none;width:100%;height:100%;touch-actio
           <div id="traceF">
             <div class="field"><label for="traceTol">Pavement tolerance <span id="traceTolV">1.0</span></label><input type="range" id="traceTol" min="0.5" max="2" step="0.1" value="1"></div>
             <div class="field"><label for="traceMax">Max curb offset from centerline (ft)</label><input type="number" id="traceMax" min="10" max="120" step="5" value="45"></div>
-            <label class="hd" style="font-size:11px;margin-top:8px" title="Follow each street's usual width where a driveway, shadow or tree bends the traced edge"><input type="checkbox" id="traceFix" checked> Hold line past driveways, shadows</label>
             <label class="hd" style="font-size:11px;margin-top:6px"><input type="checkbox" id="showPave"> Show detected pavement</label>
           </div>
           <button class="btn wide" id="addLyr" title="Draft any other city line code from a GIS layer">＋ Add GIS layer</button>
@@ -195,7 +194,7 @@ const cv = $('cv'), ctx = cv.getContext('2d');
 
 // VERSION MARKER — bumped on every push so you can confirm the page isn't cached.
 // If the badge matches what Claude said it pushed, you have the latest build.
-const VERSION={emoji:'🛰️',name:'SATELLITE',build:5};
+const VERSION={emoji:'🌌',name:'GALAXY',build:6};
 function showVersion(){const b=$('spaceBadge');b.textContent=`${VERSION.emoji} ${VERSION.name}`;b.title=`Build ${VERSION.build} · ${VERSION.name} — if this matches what Claude pushed, you're on the latest (no cache)`;}
 function spinBadge(){const b=$('spaceBadge');b.style.transform='rotate(360deg)';setTimeout(()=>{b.style.transform='rotate(0deg)';},200);}
 
@@ -281,11 +280,12 @@ const isRoof=t=>/^(roof|carport|canopy)$/.test(t.building);
 const FEATURES=[
   {k:'curb',name:'Curb',code:'RBCB',col:'#35c184',on:1,src:'aerial',osm:t=>t.barrier==='kerb',q:['way["barrier"="kerb"]']},
   {k:'drive',name:'Driveway edges',code:'RDRA',col:'#ff9d5c',on:0,src:'aerial'},
-  {k:'cl',name:'Road centerline',code:'RBCL',col:'#ff5d52',on:1,osm:t=>ROAD_TEST.test(t.highway||'')},   // roads are always queried when needed
-  {k:'walk',name:'Sidewalk centerline',code:'RWCL',col:'#ffe95c',on:1,osm:t=>t.footway==='sidewalk',q:['way["footway"="sidewalk"]']},
-  {k:'bldg',name:'Buildings',code:'BLD',col:'#7fb3ff',on:1,whole:1,osm:t=>t.building&&t.building!=='no'&&!isRoof(t),q:['way["building"]','relation["building"]']},
-  {k:'roof',name:'Canopies',code:'BCAN',col:'#b9a3ff',on:1,whole:1,osm:t=>isRoof(t),q:['way["building"~"^(roof|carport|canopy)$"]','relation["building"~"^(roof|carport|canopy)$"]']},
-  {k:'rail',name:'Railroad rails',code:'RR',col:'#ff7ac6',on:1,osm:t=>/^(rail|light_rail|tram)$/.test(t.railway),q:['way["railway"~"^(rail|light_rail|tram)$"]']},
+  {k:'cl',name:'Road centerline',code:'RBCL',col:'#ff5d52',on:1,src:'county',osm:t=>ROAD_TEST.test(t.highway||'')},   // roads are always queried when needed
+  {k:'swlk',name:'Sidewalk edges',code:'RWLK',col:'#ffe95c',on:1,src:'aerial'},
+  {k:'walk',name:'Sidewalk centerline',code:'RWCL',col:'#c9b458',on:0,osm:t=>t.footway==='sidewalk',q:['way["footway"="sidewalk"]']},
+  {k:'bldg',name:'Buildings',code:'BLD',col:'#7fb3ff',on:1,src:'county',whole:1,osm:t=>t.building&&t.building!=='no'&&!isRoof(t),q:['way["building"]','relation["building"]']},
+  {k:'roof',name:'Canopies',code:'BCAN',col:'#b9a3ff',on:1,src:'county',whole:1,osm:t=>isRoof(t),q:['way["building"~"^(roof|carport|canopy)$"]','relation["building"~"^(roof|carport|canopy)$"]']},
+  {k:'rail',name:'Railroad rails',code:'RR',col:'#ff7ac6',on:1,src:'county',osm:t=>/^(rail|light_rail|tram)$/.test(t.railway),q:['way["railway"~"^(rail|light_rail|tram)$"]']},
   {k:'fence',name:'Fences',code:'TFNC',col:'#d9a066',on:1,osm:t=>t.barrier==='fence',q:['way["barrier"="fence"]']},
   {k:'wall',name:'Walls',code:'TTW',col:'#e0c06a',on:1,osm:t=>/^(wall|retaining_wall)$/.test(t.barrier),q:['way["barrier"~"^(wall|retaining_wall)$"]']},
   {k:'gral',name:'Guard rail',code:'RGR',col:'#ffffff',on:1,osm:t=>t.barrier==='guard_rail',q:['way["barrier"="guard_rail"]']},
@@ -294,9 +294,12 @@ const FEATURES=[
   {k:'water',name:'Water edge',code:'TWE',col:'#4dd8ff',on:1,osm:t=>t.natural==='water',q:['way["natural"="water"]','relation["natural"="water"]']},
   {k:'ohe',name:'Overhead electric',code:'UOHE',col:'#ff4f9a',on:1,osm:t=>/^(line|minor_line)$/.test(t.power),q:['way["power"~"^(line|minor_line)$"]']},
 ];
+/* Ramsey County open data: official streets, building footprints and railroads (JSONP, no CORS needed). */
+const COUNTY='https://maps.co.ramsey.mn.us/arcgis/rest/services/OpenData/OpenData/MapServer/',COUNTY_Q={
+  cl:[43,"Status='Active' AND (CartographicClass IS NULL OR CartographicClass NOT IN ('Alley','Walkway'))"],bldg:[35,"FeatureCode IS NULL OR FeatureCode NOT IN ('CA','PD')"],roof:[35,"FeatureCode='CA'"],rail:[42,'1=1']};
 let rows=[];   // live rows: {k,name,col,code,src,url,on,custom?}
 const spOf=r=>SP_LINES[r.code];
-const srcOpts=r=>{const f=FEATURES.find(f=>f.k===r.k);return[...(r.k==='curb'||r.k==='drive'?[['aerial','Auto-trace from aerial image']]:[]),...(f?.osm?[['osm','OpenStreetMap']]:[]),['arcgis','ArcGIS layer URL']];};
+const srcOpts=r=>{const f=FEATURES.find(f=>f.k===r.k);return[...(['curb','drive','swlk'].includes(r.k)?[['aerial','Auto-trace from aerial image']]:[]),...(COUNTY_Q[r.k]?[['county','Ramsey County GIS']]:[]),...(f?.osm?[['osm','OpenStreetMap']]:[]),['arcgis','ArcGIS layer URL']];};
 
 /* ---------- state ---------- */
 let area=null;            // {s,w,n,e} in lat/lon
@@ -308,8 +311,9 @@ const saveRows=()=>LS.set('rows',JSON.stringify(rows.map(({k,name,col,code,src,u
 function loadRows(){let s=null;try{s=JSON.parse(LS.get('rows','null'));}catch(e){}
   const old=Array.isArray(s)?s.filter(r=>r&&r.k):null,valid=r=>{if(!SP_LINES[r.code])r.code='MISCL';if(!srcOpts(r).some(o=>o[0]===r.src))r.src=srcOpts(r)[0][0];r.url=r.url||'';return r;};
   rows=FEATURES.map(f=>{const o=old?.find(r=>r.k===f.k);
-    return valid({k:f.k,name:f.name,col:f.col,code:o?.code||f.code,src:o?.src||(old?null:LS.get(f.k+'Src',null))||f.src||'osm',url:o?.url??LS.get(f.k+'Url',''),on:o?!!o.on:!!f.on});});
-  for(const r of old||[])if(r.custom)rows.push(valid({...r,src:'arcgis'}));}
+    return valid({k:f.k,name:f.name,col:f.col,code:o?.code||f.code,src:(o?.src==='osm'&&COUNTY_Q[f.k]&&LS.get('rowsV','')!=='6'?'county':o?.src)||(old?null:LS.get(f.k+'Src',null))||f.src||'osm',url:o?.url??LS.get(f.k+'Url',''),on:o?!!o.on:!!f.on});});
+  for(const r of old||[])if(r.custom)rows.push(valid({...r,src:'arcgis'}));
+  LS.set('rowsV','6');}
 
 /* ---------- aerial map (Leaflet) ---------- */
 let map=null,baseLayer=null,areaRect=null,overlay=null,selecting=false;
@@ -432,12 +436,12 @@ function jsonp(url,ms=25000){return new Promise((res,rej)=>{const cb='__cadauto_
   const t=setTimeout(()=>{done();rej(new Error('ArcGIS request timed out'));},ms);
   window[cb]=d=>{done();res(d);};s.onerror=()=>{done();rej(new Error('ArcGIS request failed (bad URL or server unreachable)'));};
   s.src=url+(url.includes('?')?'&':'?')+'callback='+cb;document.head.appendChild(s);});}
-async function fetchArcGIS(url,a){
+async function fetchArcGIS(url,a,where='1=1'){
   url=url.trim().replace(/\/+$/,'').replace(/\/query$/,'');
   if(!/\/(MapServer|FeatureServer)\/\d+$/i.test(url))throw new Error('ArcGIS URL must end in /MapServer/<n> or /FeatureServer/<n>');
   const out=[];let offset=0;
   for(let page=0;page<20;page++){
-    const p=new URLSearchParams({where:'1=1',geometry:`${a.w},${a.s},${a.e},${a.n}`,geometryType:'esriGeometryEnvelope',inSR:'4326',
+    const p=new URLSearchParams({where,geometry:`${a.w},${a.s},${a.e},${a.n}`,geometryType:'esriGeometryEnvelope',inSR:'4326',
       spatialRel:'esriSpatialRelIntersects',outFields:'OBJECTID',returnGeometry:'true',outSR:'4326',f:'json'});
     if(page)p.set('resultOffset',offset);
     const j=await jsonp(`${url}/query?${p}`);
@@ -452,14 +456,11 @@ async function fetchArcGIS(url,a){
 /* ---------- auto-trace curbs from the aerial image ----------
    1. Download the aerial for the area from the first source in mapChain() whose pixels the browser
       may read. That needs CORS: Esri allows it, Ramsey County's server doesn't, so it is skipped.
-   2. Pull OSM street centerlines and sample the pavement color along them (median + spread).
-   3. Grow the paved area out from the centerlines: pixels close to that color AND within
-      "max curb offset" of a centerline. Fill small holes (cars, lane paint), smooth.
-   4. Measure the curb offset along each side of each street and hold the street's usual offset where
-      the edge jumps (driveways and lots push it out, shadows and trees pull it in). Corners are left
-      as detected so curb returns survive. What was cut off outside the curb gives the driveway edges.
-   5. Trace the edge of the paved area (marching squares) → simplify → curb polylines.
-   It's a draft: tree canopy and shadows over the gutter will bend or break the line. */
+   2. Pull the street centerlines (county GIS, else OSM) and split them into legs between intersections.
+   3. For each side of each leg find the smoothest line where asphalt stops (curb), then the light
+      gray band beside it (sidewalk, both edges).
+   4. Join the legs around each intersection: corner arcs for curbs, square corners for walks.
+   It's a draft: streets between tall buildings are skipped, lots and park roads need a check. */
 const llToMerc=(la,lo)=>[MERC_R*lo*Math.PI/180,MERC_R*Math.log(Math.tan(Math.PI/4+la*Math.PI/360))];
 const mercToLL=(x,y)=>[(2*Math.atan(Math.exp(y/MERC_R))-Math.PI/2)*180/Math.PI,x/MERC_R*180/Math.PI];
 const ROAD_RE='^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street)(_link)?$';const ROAD_TEST=new RegExp(ROAD_RE),ROAD_Q=`way["highway"~"${ROAD_RE}"]`;
@@ -500,34 +501,6 @@ function fillHoles(m,W,H,maxPx){   // fill enclosed non-pavement blobs smaller t
       for(const n of[x>0?j-1:-1,x<W-1?j+1:-1,y>0?j-W:-1,y<H-1?j+W:-1])if(n>=0&&!m[n]&&!seen[n]){seen[n]=1;st.push(n);}}
     if(!border&&comp.length<=maxPx)for(const j of comp)m[j]=1;}
   return m;}
-function marchingSquares(f,W,H,iso){   // → polylines in pixel coords, linked through shared cell edges
-  const pos=new Map(),segs=[],adj=new Map();
-  const hId=(x,y)=>(y*W+x)*2,vId=(x,y)=>(y*W+x)*2+1;
-  const P=(id,px,py)=>{if(!pos.has(id))pos.set(id,[px,py]);return id;};
-  const lerp=(a,b)=>(iso-a)/(b-a);
-  for(let y=0;y<H-1;y++)for(let x=0;x<W-1;x++){
-    const a=f[y*W+x],b=f[y*W+x+1],c=f[(y+1)*W+x+1],d=f[(y+1)*W+x];
-    const idx=(a>iso?8:0)|(b>iso?4:0)|(c>iso?2:0)|(d>iso?1:0);if(idx===0||idx===15)continue;
-    const T=()=>P(hId(x,y),x+lerp(a,b),y),R=()=>P(vId(x+1,y),x+1,y+lerp(b,c)),
-          B=()=>P(hId(x,y+1),x+lerp(d,c),y+1),Lf=()=>P(vId(x,y),x,y+lerp(a,d));
-    const add=(p,q)=>{const s=segs.length;segs.push([p,q]);for(const e of[p,q]){if(!adj.has(e))adj.set(e,[]);adj.get(e).push(s);}};
-    const mid=(a+b+c+d)/4>iso;
-    switch(idx){
-      case 1:case 14:add(Lf(),B());break; case 2:case 13:add(B(),R());break;
-      case 3:case 12:add(Lf(),R());break; case 4:case 11:add(T(),R());break;
-      case 6:case 9:add(T(),B());break;   case 7:case 8:add(Lf(),T());break;
-      case 5:if(mid){add(Lf(),T());add(B(),R());}else{add(Lf(),B());add(T(),R());}break;
-      case 10:if(mid){add(T(),R());add(Lf(),B());}else{add(Lf(),T());add(B(),R());}break;}}
-  const used=new Uint8Array(segs.length),lines=[];
-  const walk=(s,from)=>{const out=[from];let cur=s,e=from;
-    while(cur>=0&&!used[cur]){used[cur]=1;const[p,q]=segs[cur];e=p===e?q:p;out.push(e);cur=(adj.get(e)||[]).find(t=>!used[t])??-1;}
-    return out;};
-  for(let s=0;s<segs.length;s++){if(used[s])continue;
-    const[p,q]=segs[s],fwd=walk(s,p);                      // walks p→q→…
-    const back=[];let e=p,cur=(adj.get(p)||[]).find(t=>!used[t])??-1;   // then extend backwards from p
-    while(cur>=0){used[cur]=1;const[a,b]=segs[cur];e=a===e?b:a;back.push(e);cur=(adj.get(e)||[]).find(t=>!used[t])??-1;}
-    const ids=[...back.reverse(),...fwd];lines.push(ids.map(i=>pos.get(i)));}
-  return lines;}
 function simplifyDP(pts,tol){if(pts.length<3)return pts;const keep=new Uint8Array(pts.length);keep[0]=keep[pts.length-1]=1;const st=[[0,pts.length-1]];
   while(st.length){const[i,j]=st.pop();const[ax,ay]=pts[i],[bx,by]=pts[j],dx=bx-ax,dy=by-ay,L=Math.hypot(dx,dy)||1;let md=0,mi=-1;
     for(let k=i+1;k<j;k++){const d=Math.abs((pts[k][0]-ax)*dy-(pts[k][1]-ay)*dx)/L;if(d>md){md=d;mi=k;}}
@@ -535,114 +508,235 @@ function simplifyDP(pts,tol){if(pts.length<3)return pts;const keep=new Uint8Arra
   return pts.filter((_,k)=>keep[k]);}
 const polyLen=p=>p.reduce((s,q,i)=>i?s+Math.hypot(q[0]-p[i-1][0],q[1]-p[i-1][1]):0,0);
 
-/* Step 4. lab[i] = nearest centerline sample of pixel i. Returns the cleaned mask and the driveway mask. */
-function holdCurb(m,W,H,S,lab,dist,maxD,ftPx,zone){
-  const n=S.x.length,at=(x,y)=>x>=0&&y>=0&&x<W&&y<H?m[(y|0)*W+(x|0)]:-1;
-  const raw=[new Float32Array(n).fill(NaN),new Float32Array(n).fill(NaN)],use=[new Float32Array(n).fill(NaN),new Float32Array(n).fill(NaN)];
-  for(let s=0;s<2;s++){const sg=s?1:-1;
-    for(let i=0;i<n;i++){if(zone[i])continue;
-      for(let d=0;d<=maxD+1;d+=.5){const v=at(S.x[i]-S.ty[i]*sg*d+.5,S.y[i]+S.tx[i]*sg*d+.5);if(v===1)continue;if(v===0)raw[s][i]=d;break;}}
-    const w=Math.round(60*ftPx),step=Math.max(1,Math.round(2*ftPx)),near=1.5*ftPx;
-    for(const[a,b]of S.runs){for(let c=a;c<b;c+=step){
-        if(zone[c]&&zone[Math.min(b-1,c+step-1)])continue;
-        // nearest 120 ft of street, reaching further along one way next to a corner or the end
-        const v=[],want=2*w/step;let tot=0;for(let k=0;tot<want&&k<=3*w;k+=step)for(const j of k?[c-k,c+k]:[c]){if(j<a||j>=b||zone[j])continue;tot++;if(raw[s][j]>3*ftPx)v.push(raw[s][j]);}
-        if(v.length<8||v.length<tot*.4)continue;                                    // not enough curb seen here: leave as detected
-        v.sort((p,q)=>p-q);const med=v[v.length>>1],ok=v.filter(q=>Math.abs(q-med)<=2.5*ftPx);
-        if(ok.length<v.length*.4)continue;const e=ok.reduce((p,q)=>p+q,0)/ok.length;
-        for(let j=c;j<Math.min(b,c+step);j++)if(!zone[j])use[s][j]=Math.abs(raw[s][j]-e)<=near?raw[s][j]:e;}}}
-  const out=m.slice(),cutM=new Uint8Array(W*H);let held=0,all=0;
-  for(let s=0;s<2;s++)for(let i=0;i<n;i++)if(use[s][i]===use[s][i]){all++;if(use[s][i]!==raw[s][i])held++;}
-  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const p=y*W+x,i=lab[p];if(i<0||dist[p]>maxD)continue;
-    if(S.end[i]&&Math.abs((x-S.x[i])*S.tx[i]+(y-S.y[i])*S.ty[i])>2)continue;              // past the end of a street
-    const s=(y-S.y[i])*S.tx[i]-(x-S.x[i])*S.ty[i]>0?1:0,u=use[s][i];if(u!==u)continue;
-    if(dist[p]<u)out[p]=1;else if(m[p]){out[p]=0;cutM[p]=1;}}
-  return{m:out,cutM,use,held:all?held/all:0};}
-/* Side edges of the driveways: pieces cut off outside the curb, 6–45 ft wide along the street. */
-function driveEdges(cutM,W,H,S,lab,dist,use,maxD,ftPx){
-  const N=W*H,r=Math.max(1,Math.round(1.5*ftPx)),d=morph(morph(cutM,W,H,r,false),W,H,r,true),keep=new Uint8Array(N),seen=new Uint8Array(N),st=[];
-  for(let i=0;i<N;i++){if(!d[i]||seen[i])continue;const comp=[],bins=new Set();st.push(i);seen[i]=1;
-    while(st.length){const j=st.pop();comp.push(j);bins.add(lab[j]);const x=j%W,y=(j/W)|0;
-      for(const q of[x>0?j-1:-1,x<W-1?j+1:-1,y>0?j-W:-1,y<H-1?j+W:-1])if(q>=0&&d[q]&&!seen[q]){seen[q]=1;st.push(q);}}
-    let lo=1e9,hi=-1;for(const b of bins){if(b<lo)lo=b;if(b>hi)hi=b;}const wide=(hi-lo+1)/ftPx;
-    if(wide>=6&&wide<=45&&comp.length>=60*ftPx*ftPx)for(const j of comp)keep[j]=1;}
-  const off=([x,y])=>{const p=Math.min(H-1,Math.round(y))*W+Math.min(W-1,Math.round(x)),i=lab[p];if(i<0||x<3||y<3||x>W-4||y>H-4)return false;
-    const s=(y-S.y[i])*S.tx[i]-(x-S.x[i])*S.ty[i]>0?1:0;return dist[p]>use[s][i]+1.5*ftPx&&dist[p]<maxD-2*ftPx;};
-  const runs=[];
-  for(const line of marchingSquares(boxBlur(Float32Array.from(keep),W,H,1),W,H,.5)){
-    let k=line.findIndex(p=>!off(p));if(k<0)continue;const L=[...line.slice(k),...line.slice(1,k+1)];   // start the loop on the curb
-    let cur=[];for(const p of L){if(off(p))cur.push(p);else{if(cur.length>1&&polyLen(cur)>=5*ftPx)runs.push(cur);cur=[];}}
-    if(cur.length>1&&polyLen(cur)>=5*ftPx)runs.push(cur);}
-  return runs;}
+/* ---- street-following trace ----
+   Every street between two intersections is unrolled into a strip (stations every 2 ft along it,
+   offsets every 0.5 ft away from it). In that strip curbs and sidewalks are near-straight bands, so the
+   best smooth path through the strip is found with dynamic programming instead of outlining pixels. */
+const ST_FT=2,OF_FT=.5;
+// Best path: score(i,j) summed over stations, each step moves at most `reach` offsets at `cost` per offset.
+function bestPath(score,n,m,reach,cost){
+  const back=new Int8Array(n*m);let prev=new Float32Array(m),cur=new Float32Array(m);
+  for(let j=0;j<m;j++)prev[j]=score[j];
+  for(let i=1;i<n;i++){for(let j=0;j<m;j++){let b=-1e9,bk=0;for(let r=-reach;r<=reach;r++){const q=j+r;if(q<0||q>=m)continue;const v=prev[q]-cost*Math.abs(r);if(v>b){b=v;bk=r;}}
+      back[i*m+j]=bk;cur[j]=b+score[i*m+j];}[prev,cur]=[cur,prev];}
+  let j=0;for(let k=1;k<m;k++)if(prev[k]>prev[j])j=k;const out=new Float32Array(n);
+  for(let i=n-1;i>=0;i--){out[i]=j;j+=back[i*m+j];}return out;}
+function slide(v,r){const n=v.length,c=new Float64Array(n+1),o=new Float32Array(n);for(let i=0;i<n;i++)c[i+1]=c[i]+v[i];
+  for(let i=0;i<n;i++){const q=Math.min(r,i,n-1-i),a=Math.max(0,i-q),b=Math.min(n,i+q+1);o[i]=(c[b]-c[a])/(b-a);}return o;}
+const median=a=>{const s=Float32Array.from(a).sort();return s.length?s[s.length>>1]:NaN;};
+// Streets → legs between intersections, with evenly spaced stations and smoothed directions (pixels)
+function streetLegs(roads,img,ftPx){
+  const key=p=>p[0].toFixed(7)+','+p[1].toFixed(7),deg=new Map(),legs=[],{W,H}=img;
+  for(const f of roads)f.pts.forEach((p,i)=>{const k=key(p);deg.set(k,(deg.get(k)||0)+(!f.closed&&(i===0||i===f.pts.length-1)?1:2));});
+  const add=(P,k0,k1)=>{const q=P.map(p=>img.toPx(p[0],p[1]).map(v=>v-.5)),len=polyLen(q),n=Math.floor(len/(ST_FT*ftPx))+1;if(n<8)return;
+    const x=new Float32Array(n),y=new Float32Array(n);let s=0,seg=0;
+    for(let i=0;i<n;i++){const want=len*i/(n-1);while(seg<q.length-2){const l=Math.hypot(q[seg+1][0]-q[seg][0],q[seg+1][1]-q[seg][1]);if(s+l>=want)break;s+=l;seg++;}
+      const l=Math.hypot(q[seg+1][0]-q[seg][0],q[seg+1][1]-q[seg][1])||1,t=(want-s)/l;x[i]=q[seg][0]+(q[seg+1][0]-q[seg][0])*t;y[i]=q[seg][1]+(q[seg+1][1]-q[seg][1])*t;}
+    const sx=slide(x,6),sy=slide(y,6);                                                     // round the mapped kinks into curves
+    const inside=i=>sx[i]>=0&&sy[i]>=0&&sx[i]<W&&sy[i]<H;
+    for(let a=0;a<n;a++){if(!inside(a))continue;let b=a;while(b<n&&inside(b))b++;const m=b-a;
+      if(m>=8){const L={n:m,x:sx.slice(a,b),y:sy.slice(a,b),tx:new Float32Array(m),ty:new Float32Array(m),k0:a===0&&deg.get(k0)>2?k0:null,k1:b===n&&deg.get(k1)>2?k1:null};
+        for(let i=0;i<m;i++){const p=Math.max(0,i-4),r=Math.min(m-1,i+4),dx=L.x[r]-L.x[p],dy=L.y[r]-L.y[p],h=Math.hypot(dx,dy)||1;L.tx[i]=dx/h;L.ty[i]=dy/h;}
+        legs.push(L);}a=b;}};
+  for(const f of roads){const P=f.closed?[...f.pts,f.pts[0]]:f.pts;let a=0;for(let i=1;i<P.length;i++)if(i===P.length-1||deg.get(key(P[i]))>2){add(P.slice(a,i+1),key(P[a]),key(P[i]));a=i;}}
+  return legs;}
+const offPt=(L,s,i,d)=>{const g=s?1:-1;return[L.x[i]-L.ty[i]*g*d,L.y[i]+L.tx[i]*g*d];};
 
-async function traceFromAerial(a,roadsP,wantDrive){
+/* Curb and sidewalk on both sides of one leg. Fits a cross-section at every station:
+   street | curb | boulevard grass (may be 0 ft) | sidewalk (may be missing) | yard.
+   Grass, soil and brush are yellower than asphalt and concrete even in shade, so the test for "soft" ground
+   is tint ((R+G)/2−B over brightness), and concrete walk is told from asphalt by brightness.
+   Fills L.curb[s], L.curbOK[s], L.walk[s]={w,o,ok}. */
+const sig=v=>1/(1+Math.exp(-v));
+/* Draft it straight: a line fitted to the path (offsets from the street, so curves are kept), ignoring outliers.
+   Only a long, well-seen departure (bump-out, turn lane) stays as its own run. v, tolerances in stations/offsets. */
+function straighten(v,conf){
+  const n=v.length,out=new Float32Array(n),W=Float32Array.from(conf,c=>Math.max(.03,c));let a=0,b=0;
+  const med=median(v);let w=W.map((x,i)=>x*(Math.abs(v[i]-med)<8?1:.1));
+  for(let it=0;it<12;it++){let sw=0,sx=0,sy=0,xx=0,xy=0;for(let i=0;i<n;i++){sw+=w[i];sx+=w[i]*i;sy+=w[i]*v[i];}const mx=sx/sw,my=sy/sw;
+    for(let i=0;i<n;i++){xx+=w[i]*(i-mx)**2;xy+=w[i]*(i-mx)*(v[i]-my);}b=Math.max(-.06,Math.min(.06,xy/(xx+n*.5)));a=my-b*mx;
+    w=W.map((x,i)=>{const r=(v[i]-a-b*i)/2;return x/(1+r*r*r*r);});}
+  for(let i=0;i<n;i++)out[i]=a+b*i;
+  for(let i=0;i<n;){const d=()=>v[i]-a-b*i;if(Math.abs(d())<4){i++;continue;}const sg=Math.sign(d());let j=i,c=0;while(j<n&&(v[j]-a-b*j)*sg>=3){c+=conf[j];j++;}
+    if(j-i>=35&&c/(j-i)>.55){const m=median(v.slice(i,j).map((q,k)=>q-a-b*(i+k)));for(let k=i;k<j;k++)out[k]+=m;}i=Math.max(j,i+1);}
+  return slide(out,5);}
+function traceLeg(L,li,G){
+  const{W,H,ch,ftPx,maxFt,owner,legs,tol}=G,n=L.n,m=Math.round((maxFt+34)/OF_FT),mc=Math.round(maxFt/OF_FT);
+  const touches=q=>q===li||q<0||[L.k0,L.k1].some(k=>k&&(legs[q].k0===k||legs[q].k1===k));
+  const strip=[0,1].map(s=>{const c=[0,1,2].map(()=>new Float32Array(n*m)),lim=new Int32Array(n).fill(m),col=new Float32Array(n);
+    for(let i=0;i<n;i++)for(let j=0;j<m;j++){const[X,Y]=offPt(L,s,i,(j+.5)*OF_FT*ftPx),x=Math.round(X),y=Math.round(Y);
+      if(x<0||y<0||x>=W||y>=H||!touches(owner[y*W+x])){lim[i]=j;break;}const p=y*W+x;for(let k=0;k<3;k++)c[k][i*m+j]=ch[k][p];}
+    const lum=new Float32Array(n*m),tint=new Float32Array(n*m);
+    for(let i=0;i<n;i++)for(let j=0;j<m;j++){const q=i*m+j,l=(c[0][q]+c[1][q]+c[2][q])/3;lum[q]=l;tint[q]=(c[0][q]+c[1][q])/2-c[2][q];}
+    for(let j=0;j<m;j++)for(const a of[lum,tint]){for(let i=0;i<n;i++)col[i]=j<lim[i]?a[i*m+j]:a[i*m+Math.max(0,lim[i]-1)];const o=slide(col,4);for(let i=0;i<n;i++)a[i*m+j]=o[i];}
+    for(let q=0;q<n*m;q++)tint[q]/=Math.max(20,lum[q]);
+    return{lum,tint,lim};});
+  // this street's own pavement (nearest 240 ft) and the ground beyond it set the levels
+  const refT=new Float32Array(n),refL=new Float32Array(n),yard=[];
+  for(const S of strip)for(let i=0;i<n;i+=4)for(let j=Math.round(24/OF_FT);j<Math.min(S.lim[i],m);j+=4)yard.push(S.tint[i*m+j]);
+  const soil=yard.length>40?Float32Array.from(yard).sort()[Math.floor(yard.length*.7)]:.16;
+  for(let i=0;i<n;i+=8){const a=[],b=[];for(let q=Math.max(0,i-60);q<Math.min(n,i+60);q+=3)for(const S of strip)for(let j=4;j<20;j+=2)if(j<S.lim[q]){a.push(S.tint[q*m+j]);b.push(S.lum[q*m+j]);}
+    const t=median(a),l=median(b);for(let q=i;q<Math.min(n,i+8);q++){refT[q]=t;refL[q]=l;}}
+  L.curb=[];L.curbOK=[];L.walk=[];L.drive=[[],[]];
+  // share of the ground past the street that reads as grass or soil: near zero between downtown buildings
+  let gr=0,gt=0;for(const S of strip)for(let i=0;i<n;i+=4)for(let j=Math.round(20/OF_FT);j<Math.min(S.lim[i],m);j+=4){gt++;gr+=S.tint[i*m+j]>refT[i]+.045;}
+  L.green=gt?gr/gt:1;
+  const F=OF_FT,wo=Math.round(5/F),lo=Math.round(7/F),widths=[4.5,5.5,6.5,8].map(w=>Math.round(w/F));
+  const side=[];
+  for(let s=0;s<2;s++){const{lum,tint,lim}=strip[s],soft=new Float32Array(n*m),lite=new Float32Array(n*m);
+    const cS=new Float32Array(n*(m+1)),cG=new Float32Array(n*(m+1)),cK=new Float32Array(n*(m+1)),M=m+1;   // running totals: street, grass, walk
+    for(let i=0;i<n;i++){const half=Math.max(.022,(soil-refT[i])*.5*tol),thr=refT[i]+half;
+      for(let j=0;j<m;j++){const q=i*m+j;let S=0,Gr=0,K=0;if(j<lim[i]){const sf=soft[q]=sig((tint[q]-thr)/(half*.35)),lt=lite[q]=sig((lum[q]/refL[i]-1.28)/.07);
+          S=1-2*sf-.9*lt;Gr=2*sf-1-.5*lt;K=.7*(1-2*sf)+.7*lt-.15;}
+        const t=i*M+j;cS[t+1]=cS[t]+S;cG[t+1]=cG[t]+Gr;cK[t+1]=cK[t]+K;}}
+    // best cross-section for each curb position, choosing one walk width for the whole side
+    const secs=widths.map(w=>{const best=new Float32Array(n*m).fill(-1e9);let tot=0;
+      for(let i=0;i<n;i++){const t=i*M,end=Math.min(m,lim[i]);let run=-1e9;for(let o=end-1;o>=lo;o--){
+          if(o+w+2<=end){const e=Math.min(end,o+w+wo),v=cG[t+o]+cK[t+o+w]-cK[t+o]+.6*(cG[t+e]-cG[t+o+w]);if(v>run)run=v;}best[i*m+o]=run;}
+        let b=-1e9;for(let c=lo;c<Math.min(mc,end);c++)b=Math.max(b,cS[t+c]+best[i*m+c]-cG[t+c]);if(b>-1e8)tot+=b;}
+      return{w,best,tot};});
+    const sec=secs.reduce((a,b)=>b.tot>a.tot?b:a),w=sec.w,sc=new Float32Array(n*mc).fill(-20);
+    for(let i=0;i<n;i++){const t=i*M,end=Math.min(m,lim[i]);for(let c=lo;c<Math.min(mc,end-2);c++){const e=Math.min(end,c+2*wo);
+        sc[i*mc+c]=cS[t+c]+Math.max(cG[t+e]-cG[t+c],sec.best[i*m+c]-cG[t+c]);}}
+    side.push({lum,tint,lim,soft,lite,sc});}
+  const usual=(v,k,from)=>{const a=new Float32Array(k);for(let i=0;i<n;i++){let hi=-1e9;for(let j=from;j<k;j++)hi=Math.max(hi,v[i*k+j]);for(let j=from;j<k;j++)a[j]+=Math.max(-8,v[i*k+j]-hi);}return a.map(x=>x/n);};
+  const U=side.map(d=>usual(d.sc,mc,lo));
+  for(let s=0;s<2;s++){const{lum,tint,lim,soft,lite,sc}=side[s];
+    let c0=lo;const hint=j=>{let b=-1e9;for(let q=Math.max(lo,j-6);q<Math.min(mc,j+7);q++)b=Math.max(b,U[1-s][q]);return U[s][j]+.5*b;};for(let j=lo;j<mc;j++)if(hint(j)>hint(c0))c0=j;const pr=sc.slice();for(let i=0;i<n;i++)for(let j=0;j<mc;j++)pr[i*mc+j]-=.5*Math.min(Math.abs(j-c0),24);
+    const path=bestPath(pr,n,mc,1,3),conf=new Float32Array(n);
+    for(let i=0;i<n;i++){const c=path[i],a=Math.max(0,c-10),e=Math.min(lim[i],c+5);if(e<=c)continue;let out=0;for(let j=c+1;j<e;j++)out+=Math.max(soft[i*m+j],lite[i*m+j]);let inn=0;for(let j=a;j<c-1;j++)inn+=1-soft[i*m+j]-.5*lite[i*m+j];
+      conf[i]=inn/(c-1-a)+out/Math.max(1,e-c-1)-1;}
+    const cs=slide(conf,15);let good=0;for(const v of cs)good+=v>.3;
+    const line=straighten(path,conf);L.curb[s]=line.map(v=>v*F*ftPx);L.curbOK[s]=Uint8Array.from(cs,v=>v>.3||(good>n*.4&&v>-.2)?1:0);
+    // sidewalk: a light, gray band 4.5–8 ft wide beyond the curb, against what lies on both sides of it
+    const mw=Math.round(30/F),B=new Float32Array(n*mw).fill(NaN),col=new Float32Array(n),cb=new Float32Array(mw+1);
+    for(let i=0;i<n;i++)for(let j=0;j<mw;j++){const q0=Math.round(line[i])+j;if(q0>=lim[i])break;B[i*mw+j]=lum[i*m+q0]*(1-1.6*Math.max(0,tint[i*m+q0]));}
+    let best=null;
+    for(const w of widths){const K=mw-w,z=new Float32Array(n*K).fill(-.5),f=6;
+      for(let i=0;i<n;i++){let e=mw;for(let j=0;j<mw;j++){const v=B[i*mw+j];if(v!==v){e=j;break;}cb[j+1]=cb[j]+v;}
+        for(let j=1;j<K&&j+w+f<=e;j++){const hw=w>>1,inn=Math.min((cb[j+w]-cb[j])/w,Math.min(cb[j+hw]-cb[j],cb[j+w]-cb[j+w-hw])/hw+.06*refL[i]),out=(cb[j+w+f]-cb[j+w])/f,a=Math.max(0,j-f),near=(cb[j]-cb[a])/(j-a);
+          z[i*K+j]=Math.max(-.5,Math.min(1.2,(j<5?(inn-out)*.8:Math.min(inn-out,inn-near)*.7+(inn-(out+near)/2)*.3)/(.22*refL[i])));
+          // against the curb, the 1–2 ft concrete gutter looks like a walk: the far half must not be grass
+          if(j<8){let g=0;const q=Math.round(line[i])+j;for(let k=hw;k<w-1;k++)g+=soft[i*m+q+k];z[i*K+j]-=1.5*Math.max(0,g/(w-1-hw)-.35);}}}
+      const mz=new Float32Array(K);for(let j=0;j<K;j++){let t=0;for(let i=0;i<n;i++)t+=z[i*K+j];mz[j]=t/n;}let j0=1;for(let j=1;j<K;j++)if(mz[j]>mz[j0])j0=j;
+      const zz=z.slice();for(let i=0;i<n;i++)for(let j=0;j<K;j++)zz[i*K+j]-=.03*Math.min(Math.abs(j-j0),16);
+      const p=bestPath(zz,n,K,1,.5),cf=new Float32Array(n);let t=0;for(let i=0;i<n;i++){cf[i]=z[i*K+p[i]];t+=cf[i];}
+      t*=Math.sqrt(w/11);if(!best||t>best.t)best={t,w,p,cf};}
+    const wc=slide(best.cf,15),wide=median(lim)-median(line)>22/F;let gw=0;for(const v of wc)gw+=v>.3;const room=wide&&gw>n*.25;const wl=straighten(best.p.map((v,i)=>v+line[i]),best.cf);
+    // true edges: half-height points of the walk's averaged cross-section
+    let ww=best.w,sh=0;{const P=[];for(let d=-7;d<=best.w+7;d++){const a=[];for(let i=0;i<n;i++)if(best.cf[i]>.4){const j=Math.round(wl[i]-line[i])+d;if(j>=0&&j<mw&&B[i*mw+j]===B[i*mw+j])a.push(B[i*mw+j]);}P.push(a.length>10?median(a):NaN);}
+      let c=-1;for(let k=7;k<7+best.w;k++)if(P[k]===P[k]&&(c<0||P[k]>P[c]))c=k;
+      if(c>=0){const side=g=>{let lo=c;for(let k=c;k>=0&&k<P.length&&P[k]===P[k]&&Math.abs(k-c)<=16;k+=g)if(P[k]<P[lo])lo=k;const half=(P[c]+P[lo])/2;for(let k=c;k!==lo;k+=g)if(P[k+g]<half)return k+g*(P[k]-half)/((P[k]-P[k+g])||1);return NaN;};
+        const a=side(-1),b=side(1),wd=b-a;if(wd>=4/F&&wd<=9/F){ww=wd;sh=a-7;}else if(b===b&&b-7>=4/F&&b-7<=9/F&&a!==a){ww=b-7;}}}
+    L.walk[s]={w:ww*F*ftPx,o:wl.map(v=>(v+sh+.5)*F*ftPx),ok:Uint8Array.from(wc,v=>room&&(v>.3||(gw>n*.4&&v>-.1))?1:0)};
+    // driveways: paved gaps 8–32 ft long in the grass between curb and walk, drawn as two straight edges
+    const hard=new Float32Array(n),dep=new Float32Array(n);
+    for(let i=0;i<n;i++){const a=Math.round(line[i])+3,wk=L.walk[s].ok[i],e=Math.min(lim[i],wk?Math.round(wl[i])-1:a+20);dep[i]=wk?wl[i]:line[i]+24;
+      if(e-a<4){hard[i]=NaN;continue;}let t=0,l=0;for(let j=a;j<e;j++){t+=soft[i*m+j];l+=lum[i*m+j];}hard[i]=l/(e-a)<.72*refL[i]?0:1-t/(e-a);}
+    const known=[...hard].filter(v=>v===v);
+    if(known.length>n*.3&&median(known)<.45)for(let i=0;i<n;){if(!(hard[i]>.55)){i++;continue;}let j=i;while(j<n&&hard[j]>.55)j++;
+      const ft=(j-i)*ST_FT;let q=0;for(let k=i;k<j;k++)q+=hard[k];
+      if(ft>=8&&ft<=32&&q/(j-i)>.7&&i>2&&j<n-2)for(const[at,k]of[[i-.5,i],[j-.5,j-1]])L.drive[s].push({at,from:line[k]*F*ftPx,to:dep[k]*F*ftPx});i=j;}}
+}
+const fillGaps=(ok,max,min)=>{const n=ok.length;for(const[v,l]of[[1,max],[0,min]])for(let i=0;i<n;){if(ok[i]===v){i++;continue;}let j=i;while(j<n&&ok[j]!==v)j++;if((v===0||(i>0&&j<n))&&j-i<l)ok.fill(v,i,j);i=j;}return ok;};
+/* Join each line of a leg to the matching line of the next leg around every intersection.
+   get(L,s) → {off,ok} per station. Curbs get a corner arc whose radius best fits the photo; walks a square corner. */
+function linkLegs(legs,get,G,arc){
+  const{ftPx}=G,ft=v=>v*ftPx,lines=[],E=new Map();
+  legs.forEach((L,li)=>{for(let s=0;s<2;s++){const g=get(L,s);let a=0;while(a<L.n){if(!g.ok[a]){a++;continue;}let b=a;while(b<L.n&&g.ok[b])b++;
+      const pts=[];for(let i=a;i<b;i++)pts.push(offPt(L,s,i,g.off[i]));const ln={pts,ext:[[],[]]};lines.push(ln);
+      if(L.k0&&a<30)E.set(`${li},${s},0`,{ln,e:0});if(L.k1&&b>L.n-30)E.set(`${li},${s},1`,{ln,e:1});a=b;}}});
+  const nodes=new Map();legs.forEach((L,li)=>{for(const[k,e]of[[L.k0,0],[L.k1,1]])if(k){if(!nodes.has(k))nodes.set(k,[]);
+    const i=e?Math.max(0,L.n-20):Math.min(L.n-1,19),z=e?L.n-1:0,dx=L.x[i]-L.x[z],dy=L.y[i]-L.y[z];nodes.get(k).push({li,e,x:L.x[z],y:L.y[z],a:Math.atan2(dy,dx)});}});
+  const cuts=[];
+  for(const arms of nodes.values()){arms.sort((p,q)=>p.a-q.a);
+    arms.forEach((A,ai)=>{const B=arms[(ai+1)%arms.length];if(A===B)return;let th=B.a-A.a;if(th<=0)th+=2*Math.PI;
+      // going around by increasing angle: A's far side (+) faces B's near side (−); side 1 is + for a leg leaving the node
+      const pa=E.get(`${A.li},${A.e?0:1},${A.e}`),pb=E.get(`${B.li},${B.e?1:0},${B.e}`);if(!pa||!pb||pa===pb)return;
+      const fit=(p,node)=>{const q=p.e?[...p.ln.pts].reverse():p.ln.pts,far=q.filter(t=>{const d=Math.hypot(t[0]-node.x,t[1]-node.y);return d>ft(45)&&d<ft(130);}),u=far.length>=8?far:q.slice(-Math.min(q.length,40));
+        if(u.length<4)return null;let mx=0,my=0;for(const t of u){mx+=t[0];my+=t[1];}mx/=u.length;my/=u.length;let xx=0,xy=0,yy=0;for(const t of u){const a=t[0]-mx,b=t[1]-my;xx+=a*a;xy+=a*b;yy+=b*b;}
+        const an=.5*Math.atan2(2*xy,xx-yy);let dx=Math.cos(an),dy=Math.sin(an);const z=u[u.length-1],o=u[0];if((z[0]-o[0])*dx+(z[1]-o[1])*dy<0){dx=-dx;dy=-dy;}return{mx,my,dx,dy};};
+      const f=fit(pa,A),g=fit(pb,B);if(!f||!g)return;const cr=f.dx*g.dy-f.dy*g.dx,dot=f.dx*g.dx+f.dy*g.dy;
+      if(th>Math.PI*.83&&th<Math.PI*1.17){cuts.push({pa,pb,node:A,thru:true});return;}
+      if(th>=Math.PI*1.17||Math.abs(cr)<.25)return;
+      const t=((g.mx-f.mx)*g.dy-(g.my-f.my)*g.dx)/cr,X=[f.mx+f.dx*t,f.my+f.dy*t];if(Math.hypot(X[0]-A.x,X[1]-A.y)>ft(110))return;
+      const half=Math.acos(Math.max(-1,Math.min(1,dot)))/2,bx=f.dx+g.dx,by=f.dy+g.dy,bl=Math.hypot(bx,by)||1;
+      const mk=r=>{const tl=r/Math.tan(half),c=[X[0]+bx/bl*r/Math.sin(half),X[1]+by/bl*r/Math.sin(half)],p=[X[0]+f.dx*tl,X[1]+f.dy*tl],q=[X[0]+g.dx*tl,X[1]+g.dy*tl];
+        const a0=Math.atan2(p[1]-c[1],p[0]-c[0]);let d=Math.atan2(q[1]-c[1],q[0]-c[0])-a0;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;
+        const k=Math.max(4,Math.ceil(Math.abs(d)/(7*Math.PI/180))),pts=[];for(let i=0;i<=k;i++)pts.push([c[0]+r*Math.cos(a0+d*i/k),c[1]+r*Math.sin(a0+d*i/k)]);return{c,r,tl,pts};};
+      let bestA={pts:[X],tl:0};
+      if(arc){let bs=-1e9;for(let r=6;r<=50;r+=2){const q=mk(ft(r));if(q.tl>ft(75))break;let sum=0,w=0;for(const p of q.pts){const ux=(p[0]-q.c[0])/q.r,uy=(p[1]-q.c[1])/q.r;for(const d of[1.5,3]){const i=G.pave(p[0]+ux*ft(d),p[1]+uy*ft(d)),o=G.pave(p[0]-ux*ft(d),p[1]-uy*ft(d));if(i>=0&&o>=0){sum+=i-o;w++;}}}
+          const v=(w?sum/w:0)-.004*Math.abs(r-20);if(v>bs){bs=v;bestA=q;}}}
+      cuts.push({pa,pb,X,f,g,...bestA});});}
+  // apply: trim each line back to its tangent point, then add the corner
+  const trim=(p,X,d,tl)=>{const a=p.e?p.ln.pts.reverse():p.ln.pts;while(a.length>2&&(a[0][0]-X[0])*d.dx+(a[0][1]-X[1])*d.dy<tl)a.shift();if(p.e)a.reverse();};
+  const extra=[];
+  for(const c of cuts){if(c.thru)continue;trim(c.pa,c.X,c.f,c.tl);trim(c.pb,c.X,c.g,c.tl);}
+  const linked=new Set(cuts.flatMap(c=>[c.pa,c.pb]));
+  for(const[key,p]of E)if(!linked.has(p)){const[li,,e]=key.split(','),L=legs[li],i=e==='1'?L.n-1:0,a=e==='1'?p.ln.pts.reverse():p.ln.pts;
+    while(a.length>2&&Math.hypot(a[0][0]-L.x[i],a[0][1]-L.y[i])<ft(48))a.shift();if(e==='1')a.reverse();}
+  const endOf=p=>p.e?p.ln.pts[p.ln.pts.length-1]:p.ln.pts[0];
+  for(const c of cuts){const p=endOf(c.pa),q=endOf(c.pb),mid=c.thru?[]:c.pts;
+    if(!c.thru){const g0=Math.hypot(p[0]-mid[0][0],p[1]-mid[0][1]),z=mid[mid.length-1],g1=Math.hypot(q[0]-z[0],q[1]-z[1]);if(g0>ft(60)||g1>ft(60))continue;}
+    else if(Math.hypot(p[0]-q[0],p[1]-q[1])>ft(70))continue;
+    extra.push([p,...mid,q]);}
+  return[...lines.map(l=>l.pts),...extra];}
+
+async function traceFromAerial(a,roadsP,want){
   const tol=+$('traceTol').value,maxFt=+$('traceMax').value||45;
   const[img,roads]=await Promise.all([fetchAerialPixels(a),roadsP]);
-  const{W,H,data,res}=img,N=W*H,ftPx=0.3048/res;   // pixels per foot
-  if(!roads.length)throw new Error('No street centerlines in this area to start from — select an area with streets');
-  const ch=[0,1,2].map(c=>{const v=new Float32Array(N);for(let i=0;i<N;i++)v[i]=data[i*4+c];return boxBlur(v,W,H,Math.max(1,Math.round(ftPx)));});
-  // sample the centerlines every pixel: seeds for the pavement color, stations for the curb offsets
-  const S={x:[],y:[],tx:[],ty:[],end:[],runs:[]},seed=new Int32Array(N).fill(-1),seeds=[],cross=[],deg=new Map();
-  for(const f of roads)f.pts.forEach((p,i)=>{const k=p[0].toFixed(7)+','+p[1].toFixed(7),d=(deg.get(k)||0)+(!f.closed&&(i===0||i===f.pts.length-1)?1:2);deg.set(k,d);if(d>=3)cross.push(img.toPx(p[0],p[1]));});
-  for(const f of roads){const P=(f.closed?[...f.pts,f.pts[0]]:f.pts).map(p=>img.toPx(p[0],p[1]).map(v=>v-.5));let run=S.x.length;
-    const flush=()=>{if(S.x.length-run>1){S.runs.push([run,S.x.length]);S.end[run]=S.end[S.x.length-1]=true;}run=S.x.length;};
-    for(let i=0;i+1<P.length;i++){const[x0,y0]=P[i],[x1,y1]=P[i+1],L=Math.hypot(x1-x0,y1-y0);if(!L)continue;const n=Math.ceil(L);
-      for(let k=0;k<n;k++){const X=x0+(x1-x0)*k/n,Y=y0+(y1-y0)*k/n,x=Math.round(X),y=Math.round(Y);
-        if(x<0||y<0||x>=W||y>=H){flush();continue;}
-        S.x.push(X);S.y.push(Y);S.tx.push((x1-x0)/L);S.ty.push((y1-y0)/L);S.end.push(false);
-        if(seed[y*W+x]<0){seed[y*W+x]=S.x.length-1;seeds.push(y*W+x);}}}
-    flush();}
-  if(seeds.length<20)throw new Error('Street centerlines barely enter the selected area — draw a bigger box');
-  const med=arr=>{const s=Float32Array.from(arr).sort();return s[s.length>>1];};
-  const ref=ch.map(c=>med(seeds.map(i=>c[i])));
-  const cdist=i=>Math.hypot(ch[0][i]-ref[0],ch[1][i]-ref[1],ch[2][i]-ref[2]);
-  const spread=med(seeds.map(cdist));
-  const T=Math.min(70,Math.max(16,2.2*spread+12))*tol;
-  // nearest centerline sample + distance (px) for every pixel, swept both ways
-  const lab=seed.slice(),dist=new Float32Array(N).fill(1e9);
-  const dTo=(x,y,l)=>Math.hypot(x-S.x[l],y-S.y[l]);
-  for(const i of seeds)dist[i]=dTo(i%W,(i/W)|0,lab[i]);
-  const tryL=(i,x,y,j)=>{const l=lab[j];if(l<0||l===lab[i])return;const d=dTo(x,y,l);if(d<dist[i]){dist[i]=d;lab[i]=l;}};
+  if(!roads.length)throw new Error('No street centerlines in this area to start from. Select an area with streets');
+  const{W,H,data,res}=img,N=W*H,ftPx=0.3048/res,legs=streetLegs(roads,img,ftPx);
+  if(!legs.length)throw new Error('Street centerlines barely enter the selected area. Draw a bigger box');
+  const ch=[0,1,2].map(c=>{const v=new Float32Array(N);for(let i=0;i<N;i++)v[i]=data[i*4+c];return ftPx>1.5?boxBlur(v,W,H,1):v;});
+  // stations of every leg → nearest one for each pixel, swept both ways
+  const S={x:[],y:[],tx:[],ty:[],leg:[],at:[]},lab=new Int32Array(N).fill(-1),dist=new Float32Array(N).fill(1e9),seeds=[];
+  legs.forEach((L,li)=>{for(let i=0;i<L.n;i++){S.x.push(L.x[i]);S.y.push(L.y[i]);S.tx.push(L.tx[i]);S.ty.push(L.ty[i]);S.leg.push(li);S.at.push(i);
+    const p=Math.min(H-1,Math.round(L.y[i]))*W+Math.min(W-1,Math.round(L.x[i]));if(lab[p]<0){lab[p]=S.x.length-1;dist[p]=0;seeds.push(p);}}});
+  const tryL=(i,x,y,j)=>{const l=lab[j];if(l<0||l===lab[i])return;const d=Math.hypot(x-S.x[l],y-S.y[l]);if(d<dist[i]){dist[i]=d;lab[i]=l;}};
   for(let pass=0;pass<2;pass++){
     for(let y=0;y<H;y++){for(let x=0;x<W;x++){const i=y*W+x;if(x)tryL(i,x,y,i-1);if(y){tryL(i,x,y,i-W);if(x)tryL(i,x,y,i-W-1);if(x<W-1)tryL(i,x,y,i-W+1);}}
       for(let x=W-2;x>=0;x--)tryL(y*W+x,x,y,y*W+x+1);}
     for(let y=H-1;y>=0;y--){for(let x=W-1;x>=0;x--){const i=y*W+x;if(x<W-1)tryL(i,x,y,i+1);if(y<H-1){tryL(i,x,y,i+W);if(x<W-1)tryL(i,x,y,i+W+1);if(x)tryL(i,x,y,i+W-1);}}
       for(let x=1;x<W;x++)tryL(y*W+x,x,y,y*W+x-1);}}
-  const maxD=maxFt*ftPx;
-  // grow the pavement from the seeds
-  let m=new Uint8Array(N);const ok=i=>dist[i]<=maxD&&cdist(i)<=T;const st=[];
-  for(const i of seeds)if(ok(i)){m[i]=1;st.push(i);}
-  while(st.length){const j=st.pop(),x=j%W,y=(j/W)|0;
-    for(const n of[x>0?j-1:-1,x<W-1?j+1:-1,y>0?j-W:-1,y<H-1?j+W:-1])if(n>=0&&!m[n]&&ok(n)){m[n]=1;st.push(n);}}
-  for(const i of seeds)m[i]=1;      // centerline itself is pavement even under a car
-  const r=Math.max(1,Math.round(2*ftPx));
-  m=morph(morph(m,W,H,r,true),W,H,r,false);         // close: bridge paint / small gaps
-  m=fillHoles(m,W,H,Math.round(500*ftPx*ftPx));     // cars, manholes, lane paint up to ~500 sq ft
-  const sp=Math.max(1,Math.round(ftPx));
-  m=morph(morph(m,W,H,sp,false),W,H,sp,true);       // open: drop 1-ft spurs
-  let drive=[],held=0;
-  if($('traceFix').checked||wantDrive){
-    const zone=new Uint8Array(S.x.length),R=60*ftPx;for(const[cx,cy]of cross)for(let i=0;i<zone.length;i++)if(Math.hypot(S.x[i]-cx,S.y[i]-cy)<R)zone[i]=1;
-    const c=holdCurb(m,W,H,S,lab,dist,maxD,ftPx,zone);
-    if(wantDrive)drive=driveEdges(c.cutM,W,H,S,lab,dist,c.use,maxD,ftPx).map(l=>({pts:simplifyDP(l,.45*ftPx+.4).map(p=>img.toLL(p[0]+.5,p[1]+.5)),closed:false}));
-    if($('traceFix').checked){m=c.m;held=c.held;}}
-  let cov=0;for(let i=0;i<N;i++)cov+=m[i];
-  for(let x=0;x<W;x++){m[x]=0;m[(H-1)*W+x]=0;}for(let y=0;y<H;y++){m[y*W]=0;m[y*W+W-1]=0;}   // close contours inside the frame
-  const f=boxBlur(Float32Array.from(m),W,H,1);
-  // trace, cut off the artificial edges along the frame, simplify, drop short bits
-  const out=[],edge=3,inFrame=([x,y])=>x>edge&&y>edge&&x<W-1-edge&&y<H-1-edge,minLen=15*ftPx,tolPx=.45*ftPx+.4;
-  for(const line of marchingSquares(f,W,H,0.5)){
-    const closed=line.length>3&&line[0][0]===line[line.length-1][0]&&line[0][1]===line[line.length-1][1];
-    let runs=[],cur=[];for(const p of line){if(inFrame(p))cur.push(p);else{if(cur.length>1)runs.push(cur);cur=[];}}if(cur.length>1)runs.push(cur);
-    if(closed&&runs.length===1&&runs[0].length===line.length){const s=simplifyDP(line.slice(0,-1),tolPx);if(polyLen(line)>=minLen*2)out.push({pts:s.map(p=>img.toLL(p[0]+.5,p[1]+.5)),closed:true});continue;}
-    if(closed&&runs.length>1&&inFrame(line[0])){runs[0]=[...runs.pop(),...runs[0]];}   // a loop cut by the frame: rejoin across its start
-    for(const run of runs){if(polyLen(run)<minLen)continue;out.push({pts:simplifyDP(run,tolPx).map(p=>img.toLL(p[0]+.5,p[1]+.5)),closed:false});}}
-  // pavement overlay image
+  const owner=new Int32Array(N);for(let i=0;i<N;i++)owner[i]=lab[i]<0?-1:S.leg[lab[i]];
+  const ref=ch.map(c=>median(seeds.map(i=>c[i]))),cd=i=>Math.hypot(ch[0][i]-ref[0],ch[1][i]-ref[1],ch[2][i]-ref[2]);
+  const T=Math.min(60,Math.max(22,2*median(seeds.map(cd))+12))*tol;
+  const G={W,H,ch,ftPx,maxFt,owner,legs,tol,pave:(x,y)=>{x=Math.round(x);y=Math.round(y);if(x<0||y<0||x>=W||y>=H)return-1;const d=cd(y*W+x);return Math.exp(-d*d/(T*T));}};
+  legs.forEach((L,i)=>traceLeg(L,i,G));
+  // between tall buildings there is no curb to read, only roofs and shade: draw nothing rather than guess
+  const cut=median(legs.map(L=>L.green))<.27?.3:.12;let blind=0;for(const L of legs)if(L.green<cut){blind++;for(let s=0;s<2;s++){L.curbOK[s].fill(0);L.walk[s].ok.fill(0);L.drive[s]=[];}L.blind=true;}
+  // a short leg follows the longer leg it continues when they disagree
+  for(const[i,L]of legs.entries()){if(L.n>100||L.blind)continue;let o=null;
+    for(const[k,e]of[[L.k0,0],[L.k1,1]])if(k)legs.forEach((M,j)=>{if(j===i||M.n<L.n*1.3||(o&&M.n<=o.M.n))return;for(const[q,f]of[[M.k0,0],[M.k1,1]])if(q===k){
+      const a=e?L.n-1:0,b=f?M.n-1:0,dot=(L.tx[a]*M.tx[b]+L.ty[a]*M.ty[b])*(e===f?-1:1);if(dot>.94)o={M,flip:e===f,at:f?Math.max(0,M.n-30):Math.min(M.n-1,30)};}});
+    if(o)for(let s=0;s<2;s++){const t=o.flip?1-s:s,c=o.M.curb[t][o.at],w=o.M.walk[t];
+      if(o.M.curbOK[t][o.at]&&Math.abs(median(L.curb[s])-c)>4*ftPx){L.curb[s].fill(c);L.curbOK[s].fill(1);}
+      if(w.ok[o.at]&&(Math.abs(median(L.walk[s].o)-w.o[o.at])>4*ftPx||!L.walk[s].ok.some(Boolean)))L.walk[s]={w:w.w,o:new Float32Array(L.n).fill(w.o[o.at]),ok:new Uint8Array(L.n).fill(1)};}}
+  // near an intersection the photo shows the crossing street, not the curb: hold the offset from further back
+  for(const L of legs)for(let s=0;s<2;s++)for(const[v,ok]of[[L.curb[s],L.curbOK[s]],[L.walk[s].o,L.walk[s].ok]]){const z=Math.min(Math.round(45/ST_FT),Math.floor(L.n/3));
+    if(L.k0)for(let i=0;i<z;i++){v[i]=v[z];ok[i]=ok[z];}if(L.k1)for(let i=0;i<z;i++){v[L.n-1-i]=v[L.n-1-z];ok[L.n-1-i]=ok[L.n-1-z];}
+    fillGaps(ok,Math.round(70/ST_FT),Math.round(40/ST_FT));}
+  const edge=3,inFrame=([x,y])=>x>edge&&y>edge&&x<W-1-edge&&y<H-1-edge;
+  const emit=(lines,min)=>joinLines(lines.flatMap(l=>{const r=[];let c=[];for(const p of l){if(inFrame(p))c.push(p);else{if(c.length>1)r.push(c);c=[];}}if(c.length>1)r.push(c);return r;})
+      .map(p=>({pts:p.map(q=>[q[0],q[1]]),closed:false}))).filter(f=>polyLen(f.pts)>=min*ftPx)
+      .map(f=>({pts:simplifyDP(f.pts,.35*ftPx).map(p=>img.toLL(p[0]+.5,p[1]+.5)),closed:f.closed}));
+  const curb=emit(linkLegs(legs,(L,s)=>({off:L.curb[s],ok:L.curbOK[s]}),G,true),20);
+  const walk=!want.walk?[]:[0,1].flatMap(k=>emit(linkLegs(legs,(L,s)=>({off:L.walk[s].o.map(v=>v+k*L.walk[s].w),ok:L.walk[s].ok}),G,false),20));
+  // street-colored pixels connected to the street, for the overlay
+  const maxD=maxFt*ftPx;let m=new Uint8Array(N),st=[];const ok=i=>dist[i]<=maxD&&cd(i)<=T*1.1;
+  for(const i of seeds){m[i]=1;st.push(i);}
+  while(st.length){const j=st.pop(),x=j%W,y=(j/W)|0;for(const q of[x>0?j-1:-1,x<W-1?j+1:-1,y>0?j-W:-1,y<H-1?j+W:-1])if(q>=0&&!m[q]&&ok(q)){m[q]=1;st.push(q);}}
+  const r=Math.max(1,Math.round(2*ftPx));m=fillHoles(morph(morph(m,W,H,r,true),W,H,r,false),W,H,Math.round(500*ftPx*ftPx));
+  const drive=!want.drive?[]:legs.flatMap(L=>[0,1].flatMap(s=>L.drive[s].filter(d=>!(L.k0&&d.at<45/ST_FT)&&!(L.k1&&d.at>L.n-45/ST_FT)).map(d=>{
+    const i=Math.max(0,Math.min(L.n-1,Math.round(d.at)));return[d.from,d.to].map(o=>offPt(L,s,i,o));}).filter(l=>l.every(inFrame)).map(l=>({pts:l.map(p=>img.toLL(p[0]+.5,p[1]+.5)),closed:false}))));
   const mc=document.createElement('canvas');mc.width=W;mc.height=H;const mg=mc.getContext('2d'),id=mg.createImageData(W,H);
   for(let i=0;i<N;i++)if(m[i]){id.data[i*4]=241;id.data[i*4+1]=180;id.data[i*4+2]=52;id.data[i*4+3]=110;}
   mg.putImageData(id,0,0);lastTrace={url:mc.toDataURL(),bounds:[[a.s,a.w],[a.n,a.e]]};
-  log(`Auto-trace: ${AER_SRC[img.src]} · ${roads.length} streets · pavement ref rgb(${ref.map(v=>v|0).join(',')}) · tolerance ${T.toFixed(0)} · ${(cov/N*100).toFixed(0)}% paved · held ${(held*100).toFixed(0)}% of curb · ${(res/0.3048).toFixed(2)} ft/px`);
-  return{curb:out,drive};
+  const pct=f=>{let t=0,o=0;for(const L of legs)for(let s=0;s<2;s++){t+=L.n;for(const v of f(L,s))o+=v;}return Math.round(100*o/t);};
+  log(`Auto-trace: ${AER_SRC[img.src]} · ${legs.length} street legs · curb seen on ${pct((L,s)=>L.curbOK[s])}%, sidewalk on ${pct((L,s)=>L.walk[s].ok)}% · ${(res/0.3048).toFixed(2)} ft/px`);
+  if(blind)log(`${blind} street leg${blind>1?'s':''} skipped: no curb readable between buildings (draw by hand)`);
+  return{curb,walk,drive};
 }
 
 /* ---------- clip polylines to the area (lat/lon, Liang–Barsky per segment) ---------- */
@@ -673,22 +767,29 @@ async function draft(){
   const d={crs,origin:[E0,N0],area:a,feats:[]},def=r=>FEATURES.find(f=>f.k===r.k);
   const tr=act.filter(r=>r.src==='aerial'),os=act.filter(r=>r.src==='osm');
   if(tr.length)lastTrace=null;
-  const parts=os.flatMap(r=>def(r).q||[]);if(tr.length||os.some(r=>r.k==='cl'))parts.unshift(ROAD_Q);
+  const inCounty=aerCovers('ramsey',(a.s+a.n)/2,(a.w+a.e)/2),cty={};
+  const county=k=>cty[k]||(cty[k]=fetchArcGIS(COUNTY+COUNTY_Q[k][0],a,COUNTY_Q[k][1]));
+  const parts=os.flatMap(r=>def(r).q||[]);if(os.some(r=>r.k==='cl'))parts.unshift(ROAD_Q);
   const osmP=parts.length?fetchOSM(parts,a):Promise.resolve([]);osmP.catch(()=>{});
-  const roadsP=osmP.then(o=>joinLines(o.filter(f=>ROAD_TEST.test(f.tags.highway||''))));roadsP.catch(()=>{});
-  const traceP=tr.length?traceFromAerial(a,roadsP,tr.some(r=>r.k==='drive')):null;traceP?.catch(()=>{});
+  const osmRoads=async()=>joinLines((parts.includes(ROAD_Q)?await osmP:await fetchOSM([ROAD_Q],a)).filter(f=>ROAD_TEST.test(f.tags.highway||'')));
+  // the trace starts from the county's street centerlines; OpenStreetMap outside the county or if that fails
+  const roadsP=!tr.length?null:(async()=>{if(inCounty)try{const c=joinLines(await county('cl'));if(c.length)return c;}catch(e){log(`County streets: ${esc(e.message)}, using OpenStreetMap`);}return osmRoads();})();roadsP?.catch(()=>{});
+  const traceP=tr.length?traceFromAerial(a,roadsP,{drive:tr.some(r=>r.k==='drive'),walk:tr.some(r=>r.k==='swlk')}):null;traceP?.catch(()=>{});
   const errs=new Set();
   const got=await Promise.all(act.map(async r=>{
     try{
       if(r.src==='arcgis'){if(!r.url.trim())throw new Error('paste its GIS layer URL first');return await fetchArcGIS(r.url,a);}
-      if(r.src==='aerial')return(await traceP)[r.k];
-      if(r.k==='cl')return await roadsP;
+      if(r.src==='aerial')return(await traceP)[r.k==='swlk'?'walk':r.k];
+      if(r.src==='county'){
+        if(inCounty)try{const f=joinLines(await county(r.k));return r.k==='rail'?f.flatMap(railPair):f;}catch(e){log(`County ${esc(r.name)}: ${esc(e.message)}, using OpenStreetMap`);}
+        if(r.k==='cl')return await osmRoads();const f=joinLines((await fetchOSM(def(r).q,a)).filter(o=>def(r).osm(o.tags)));return r.k==='rail'?f.flatMap(railPair):f;}
+      if(r.k==='cl')return await osmRoads();
       const f=joinLines((await osmP).filter(o=>def(r).osm(o.tags)));return r.k==='rail'?f.flatMap(railPair):f;
     }catch(err){const shared=r.src!=='arcgis';if(!shared||!errs.has(err.message)){log(`${shared?(r.src==='osm'?'OpenStreetMap':'Auto-trace'):esc(r.name)}: ${esc(err.message)}`,'err');banner(`${shared?'':r.name+': '}${err.message}`,6000);}errs.add(err.message);return null;}}));
   act.forEach((r,i)=>{if(!got[i])return;const[,layer]=spOf(r);let n=0;
     const add=(ll,closed)=>{d.feats.push({k:r.k,code:r.code,layer,ll,pts:ll.map(toXY),closed});n++;};
     for(const f of got[i]){const P=f.closed?[...f.pts,f.pts[0]]:f.pts,runs=clipLine(P,a);if(!runs.length)continue;
-      if(def(r)?.whole||(f.closed&&f.pts.every(p=>inArea(p,a))))add(f.pts,f.closed);   // whole footprints that touch the area
+      if((def(r)?.whole)||(f.closed&&f.pts.every(p=>inArea(p,a))))add(f.pts,f.closed);   // whole footprints that touch the area
       else for(const run of runs)add(run,false);}
     if(n||r.src!=='osm')log(`${esc(r.name)}: <b>${n}</b> on ${layer}`,n?'ok':'');});
   const none=act.filter((r,i)=>got[i]&&r.src==='osm'&&!d.feats.some(f=>f.k===r.k));
@@ -726,7 +827,7 @@ function renderRows(openK){
     (r.src==='arcgis'?`<div class="field"><label>GIS layer URL</label><input data-f="url" data-i="${i}" aria-label="${esc(r.name)} GIS layer URL" value="${esc(r.url)}" placeholder="https://…/MapServer/0"></div><div class="note">A MapServer/FeatureServer <b>layer</b> URL, ending in a number.</div>`:'')+
     `<div class="field"><label>City code and layer</label><select data-f="code" data-i="${i}" aria-label="${esc(r.name)} city code">${Object.entries(SP_LINES).map(([c,e])=>`<option value="${c}" ${c===r.code?'selected':''}>${c} · ${esc(e[0])} · ${e[1]}</option>`).join('')}</select></div>`+
     (r.custom?`<button class="btn ghost" style="margin-top:8px" data-f="del" data-i="${i}">Remove</button>`:'')+`</details>`).join('');
-  const t=rows.find(r=>r.k==='curb'&&r.src==='aerial')||rows.find(r=>r.k==='drive'&&r.src==='aerial');
+  const t=rows.find(r=>r.k==='curb'&&r.src==='aerial')||rows.find(r=>r.src==='aerial');
   $('traceF').hidden=!t;if(t)box.querySelector(`details[data-k="${t.k}"]`).appendChild($('traceF'));}
 
 /* ---------- CAD canvas ---------- */
@@ -810,7 +911,6 @@ $('lyrList').addEventListener('change',e=>{const f=e.target.dataset.f,r=rows[e.t
 $('lyrList').addEventListener('click',e=>{if(e.target.dataset.f!=='del')return;rows.splice(+e.target.dataset.i,1);saveRows();renderRows();renderOverlay();});
 $('addLyr').onclick=()=>{const k='c'+Date.now().toString(36);rows.push({k,name:'Miscellaneous Line',col:['#ffb3b3','#b3ffd9','#ffd9b3','#b3d1ff'][rows.length%4],code:'MISCL',src:'arcgis',url:'',on:true,custom:true});saveRows();renderRows(k);
   const el=$('lyrList').lastElementChild;el.scrollIntoView({block:'nearest'});el.querySelector('[data-f=url]').focus();};
-$('traceFix').checked=LS.get('traceFix','1')==='1';$('traceFix').onchange=()=>LS.set('traceFix',$('traceFix').checked?'1':'0');
 $('traceTol').value=LS.get('traceTol','1');$('traceTolV').textContent=(+$('traceTol').value).toFixed(1);
 $('traceTol').oninput=()=>{$('traceTolV').textContent=(+$('traceTol').value).toFixed(1);LS.set('traceTol',$('traceTol').value);};
 $('traceMax').value=LS.get('traceMax','45');$('traceMax').onchange=()=>LS.set('traceMax',$('traceMax').value);

@@ -11,14 +11,18 @@ of Saint Paul CAD layers**, then shows it in the CAD view and exports a DXF.
    instead. Press `Esc` to cancel.
 3. In the side panel, tick the [layers](#city-of-saint-paul-layers) to draft.
    Click a row to choose where it comes from and which city code it goes on:
-   - **Auto-trace from aerial image** (curbs and driveway edges): CAD Auto reads
+   - **Auto-trace from aerial image** (curbs, sidewalk edges and
+     driveway edges): CAD Auto reads
      the aerial photo itself and traces the lines. See below.
+   - **Ramsey County GIS**: the county's own street centerlines, building
+     footprints, canopies and railroads. Falls back to OpenStreetMap outside the
+     county or when the server doesn't answer.
    - **OpenStreetMap**: works out of the box. Buildings and streets are well
      covered; the rest only where somebody mapped it. The log lists the rows
      that had nothing.
    - **ArcGIS layer URL**: paste a GIS layer URL, e.g.
      `https://…/arcgis/rest/services/<Service>/MapServer/3`. This is the way to
-     use the county or city curb and building layers. The URL is remembered.
+     use a city or other agency layer. The URL is remembered.
 4. Choose the output **Coordinates**:
    - **Ramsey County (US ft)**: the same county coordinates as FBK Checker
      and the survey data.
@@ -37,12 +41,13 @@ code kit (`StPaul_Civil3D_CodeList_2026.xlsx`), the same list as FBK Checker.
 | Row | Code | CAD layer | Default source |
 |-----|------|-----------|----------------|
 | Curb | RBCB | `V-ROAD-CURB-BOC` | auto-trace |
+| Sidewalk edges | RWLK | `V-SWLK` | auto-trace, both edges |
 | Driveway edges (off by default) | RDRA | `V-DRIV-ASPH` | auto-trace |
-| Road centerline | RBCL | `V-ROAD-CNTR` | OpenStreetMap |
-| Sidewalk centerline | RWCL | `V-ROAD-EGSW` | OpenStreetMap |
-| Buildings | BLD | `V-BLDG-OTLN` | OpenStreetMap |
-| Canopies (roof, carport) | BCAN | `V-BLDG-OVHD` | OpenStreetMap |
-| Railroad rails | RR | `V-RAIL-TRAK` | OpenStreetMap track centerline, offset to both rails |
+| Road centerline | RBCL | `V-ROAD-CNTR` | Ramsey County GIS |
+| Sidewalk centerline (off by default) | RWCL | `V-ROAD-EGSW` | OpenStreetMap |
+| Buildings | BLD | `V-BLDG-OTLN` | Ramsey County GIS |
+| Canopies (roof, carport) | BCAN | `V-BLDG-OVHD` | Ramsey County GIS |
+| Railroad rails | RR | `V-RAIL-TRAK` | Ramsey County GIS track centerline, offset to both rails |
 | Fences | TFNC | `V-SITE-FENC-LINE` | OpenStreetMap |
 | Walls | TTW | `V-WALL-TOP` | OpenStreetMap |
 | Guard rail | RGR | `V-ROAD-GRAL` | OpenStreetMap |
@@ -64,45 +69,44 @@ code kit (`StPaul_Civil3D_CodeList_2026.xlsx`), the same list as FBK Checker.
 
 ## Auto-trace from aerial image
 
-How the curbs are found:
+How the curbs and sidewalks are found:
 
 1. It downloads the aerial for the box (0.5 ft/px; coarser for boxes
    over about 1,000 ft) from the first [aerial source](#aerial-sources) whose pixels the
    browser may read. The Ramsey County server doesn't allow that, so without a
    Nearmap key tracing normally uses Esri, even when the map shows the county
    photo. The log names the source that was used.
-2. It pulls the street centerlines from OpenStreetMap and samples the
-   **pavement color** along them.
-3. It grows the paved area outward from the centerlines: pixels close to that
-   color and within **Max curb offset** of a centerline. Cars, manholes and
-   lane paint (holes up to about 500 sq ft) are filled in.
-4. It measures the curb offset along each side of every street and holds the
-   street's usual offset where the edge jumps: driveways and lots push it out,
-   shadows and trees pull it in. Within 60 ft of an intersection the edge is
-   left as detected, so curb returns survive.
-5. It traces the edge of the paved area, simplifies it, and drops pieces
-   shorter than 15 ft. The results are the curb lines.
-6. If **Driveway edges** is on, the pieces cut off outside the curb that are
-   6–45 ft wide give the driveway sides. Only driveways about the color of the
-   street are found, so expect to miss light concrete ones.
+2. It takes the street centerlines from Ramsey County GIS (OpenStreetMap outside
+   the county) and follows each street between two intersections.
+3. Along each street, every 2 ft, it fits a cross-section: street, curb,
+   boulevard, sidewalk, yard. Grass and soil are told from pavement by tint, which
+   still works in tree shade.
+4. It drafts the curb as a straight line (or the street's curve) through all the
+   cross-sections, so parked cars, trees and driveways don't bend it. A long,
+   clear departure such as a bump-out or turn lane is kept.
+5. The sidewalk is the light band beyond the curb. Both edges are drawn at the
+   width measured in the photo. Streets without a sidewalk get none.
+6. At intersections the two curbs are joined with a corner arc fitted to the
+   photo.
+7. If **Driveway edges** is on, paved gaps 8–32 ft wide in the boulevard give
+   two straight edges from the curb to the sidewalk.
 
 Settings:
 
 - **Pavement tolerance** (0.5–2): raise it if the curb line cuts into
-  the street (patched or faded asphalt, shadows); lower it if it spills
-  into driveways, parking lots or sidewalks.
+  the street; lower it if it lands out in the boulevard.
 - **Max curb offset from centerline**: 45 ft by default. Raise it for wide
   arterials, lower it to stop the trace leaking into lots.
-- **Hold line past driveways, shadows**: step 4 above, on by default. Turn it off
-  if a real bump-out or bus bay shorter than about 60 ft gets straightened.
-- **Show detected pavement**: tints the area it treated as street, so you
-  can see why a line went where it did.
+- **Show detected pavement**: tints the street-colored area.
 
-It produces a draft, not survey-grade linework. **Long tree canopy and shadows
-over the gutter** can still push the line inward, and gray sidewalks or lots that touch the
-street with no visible edge can pull it outward. Review the result against
-the aerial before you use it. Accuracy is about one pixel (~1 ft) where the
-gutter is visible.
+It produces a draft, not survey-grade linework. Review it against the aerial.
+Check these by hand:
+
+- **Downtown**: where buildings and their shadows hide the curb, the street is
+  skipped and the log says how many.
+- **Parking lots, park roads and frontage roads**: often wrong or incomplete.
+- **Corner arcs**, and streets paved right up to the buildings.
+- **Driveways**: some are missed, mostly narrow or shaded ones.
 
 ## Aerial sources
 

@@ -5,10 +5,10 @@ UI as **FBK Checker**. No install, no build step: open `index.html` in a
 browser.
 
 **Draft from aerial:** drag a box on the aerial map and CAD Auto drafts the
-linework inside it (curbs, buildings, centerlines, rails, fences and more)
-on the City of Saint Paul CAD layers. It traces the curbs
-automatically from the aerial image, or takes them from OpenStreetMap or your
-ArcGIS layers, in Ramsey County feet, shows them in a CAD
+linework inside it (curbs, sidewalks, buildings, centerlines, rails, fences and more)
+on the City of Saint Paul CAD layers. It traces curbs and
+sidewalks from the aerial image, takes streets and buildings from Ramsey County
+GIS (or OpenStreetMap, or your ArcGIS layers), in Ramsey County feet, shows them in a CAD
 view, and exports a DXF. See [Draft From Aerial](wiki/Draft-From-Aerial.md).
 
 ## Quick start
